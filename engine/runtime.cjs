@@ -4,7 +4,7 @@ const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const {performance}=require('node:perf_hooks');
 const ROOT=path.resolve(__dirname,'..'),compiled=new Map();
 const CORE_SCRIPTS=Object.freeze(['vendor/chiriboga-elevation/sets/elevation.js','engine/core-decks.js','engine/elevation-compat.js','engine/elevation-transactions.js','engine/elevation-local.js','engine/elevation-hosting.js','engine/elevation-economy.js','engine/core-events.js','engine/core-private.js','engine/core-operations.js','engine/core-rez.js','engine/core-audit-fixes.js']);
-function createGame({vendor='vendor/chiriboga',extraScripts=[],core=false,vantage=false,verbose=false,searchOptimizations} = {}) {
+function createGame({vendor='vendor/chiriboga',extraScripts=[],core=false,vantage=false,verbose=false,searchOptimizations,queryOptimizations} = {}) {
   const timers = new Set();
   const errors = [];
   const sandbox = {
@@ -57,6 +57,9 @@ function createGame({vendor='vendor/chiriboga',extraScripts=[],core=false,vantag
   for (const file of extraScripts) load(file);
   load('engine/pressure-policy.js');
   load('engine/adapter.js');
+  load('engine/run-position.js');
+  sandbox.NRQueryOptimizationSettings=queryOptimizations===false?false:{traversal:queryOptimizations?.traversal!==false,triggers:queryOptimizations?.triggers!==false};
+  load('engine/query-optimizations.js');
   sandbox.NRSearchOptimizationSettings = {
     cache:searchOptimizations !== false && searchOptimizations?.cache !== false,
     continuous:searchOptimizations !== false && searchOptimizations?.continuous !== false,

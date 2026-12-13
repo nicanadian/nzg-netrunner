@@ -9,7 +9,8 @@ export function displayText(text) {
 export function phaseHeading(state) {
   const phase=state.phase;
   if (state.terminal) return state.terminal.winner === state.side ? 'You win.' : 'Game over.';
-  if (iceRezWarning(state)) return `Rez ${state.run.card.title} or let the Runner pass`;
+  const warning=iceRezWarning(state);
+  if(warning)return warning.upgrade?'Defend the server':warning.rez?`Rez ${warning.card.title} or let the Runner pass`:'Ice inactive';
   if (state.viewed) return state.viewed.kind==='expose' ? 'Exposed card' : 'Revealed card';
   if (phase.guide?.kind==='anoetic-trash') return `Trash ${phase.guide.remaining===2?'first':'second'} HQ card`;
   if (phase.identifier.includes('Mulligan')) return 'Your opening hand';
@@ -89,4 +90,19 @@ export function continuationModel(state) {
   if(state.run)return null; // The run footer supplies its context-specific step.
   return {...base,kind:'pass',label:group.label==='Continue'?'Continue · finish this window':group.label,
     detail:'Use any optional ability first, or continue. The game is waiting for your choice.'};
+}
+
+export function agendaEffect(state,card,points){
+  if(!state.access||card.hidden||card.type!=='agenda')return '';
+  if(state.run?.restrictions?.some(r=>r.steal))return 'Stealing is blocked for this run.';
+  if(state.runner.points+points>=(state.agendaPointTarget||7))return 'Stealing this agenda reaches the Runner’s winning score.';
+  return ({
+    30069:'On steal, the Corp may rez one installed piece of ice for free.',
+    30052:'On steal, the Runner takes 1 tag.',
+    35060:'On steal, this gains a counter. The Corp can spend it to draw 4 cards even while you hold the agenda.'
+  })[card.number]||'The Runner gains the agenda points when this is stolen.';
+}
+export function accessLabel(state){
+  const p=state.accessProgress;
+  return p?.total>1?`Access ${p.number} of ${p.total}`:'Accessed card';
 }

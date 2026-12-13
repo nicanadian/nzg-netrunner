@@ -1,0 +1,27 @@
+'use strict';
+const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs');
+const {createGame}=require('../engine/runtime.cjs'),{validateState}=require('../engine/state-check.cjs');
+const crash=require('../docs/research/self-play-pilot-2026-11-22/original-run-position-crash.json');
+(async()=>{
+ const fixed=createGame();try{fixed.api.boot({side:'runner',control:'scripted',iceInstallVersion:1,seed:crash.seed,rulesVersion:'26.03-local-2',deckIds:{runner:'zahya-v2',corp:'precision-design-v2'}});for(const choice of crash.trace){await fixed.api.advance(300,null,true);assert.equal(fixed.api.metrics().version,choice.version);fixed.api.choose(choice);validateState(fixed);}await fixed.api.advance();const s=fixed.api.snapshot();assert.equal(s.active,'corp');assert.equal(s.phase.identifier,'Run 2.1');assert.equal(s.run.ice,0);assert(s.decision.commands.some(c=>c.command==='rez'&&c.options.some(o=>o.card?.number===30039)));assert.equal(s.run.card.title,'Brân 1.0');}finally{fixed.close();}
+ const legacy=createGame();try{legacy.api.boot({side:'runner',control:'scripted',seed:crash.seed,rulesVersion:'26.03-local-2',deckIds:{runner:'zahya-v2',corp:'precision-design-v2'}});for(const choice of crash.trace){await legacy.api.advance(300,null,true);legacy.api.choose(choice);}await assert.rejects(()=>legacy.api.advance(),/rezzed/,'Legacy behavior remains pinned rather than changing old transcripts');}finally{legacy.close();}
+ // Same structural corrections in all three card pools, without double-applying
+ // Core's older vacated-position wrapper. Use real native movement primitives.
+ for(const mode of ['gateway','core','vantage','browser-core']){
+  const g=createGame({core:mode==='core',vantage:mode==='vantage'});try{if(mode==='browser-core')for(const file of require('../engine/runtime.cjs').CORE_SCRIPTS)vm.runInContext(fs.readFileSync(file,'utf8'),g.context);g.api.boot({side:'corp',control:'scripted',iceInstallVersion:1,seed:'position-'+mode,rulesVersion:mode==='gateway'?'26.03-local-2':(mode==='core'||mode==='browser-core')?'26.03-core-2':'26.03-vantage-3',...(mode!=='gateway'?{cardPool:(mode==='core'||mode==='browser-core')?'core-v1':'vantage-preview-v1',deckDocuments:Object.fromEntries(['runner','corp'].map(side=>{const d=require('../engine/deck-catalog.js').catalog.find(d=>d.id===require('../engine/deck-catalog.js').defaults[side]);return [side,require('../engine/deck-profiles.cjs').forPool((mode==='core'||mode==='browser-core')?'core-v1':'vantage-preview-v1').documents.normalize({...d,pool:(mode==='core'||mode==='browser-core')?'core-v1':'vantage-preview-v1'})];}))}:{})});
+   vm.runInContext(`
+    var selected=AllCards(corp).filter(c=>c.cardType==='ice');var first=selected[0],middle=selected[1],outer=selected[2],incoming=selected[3];
+    MoveCard(first,corp.RnD.ice);MoveCard(middle,corp.RnD.ice);MoveCard(outer,corp.RnD.ice);MoveCard(incoming,corp.HQ.cards);
+    attackedServer=corp.RnD;approachIce=1;encountering=false;movement=false;ChangePhase(phases.runApproachIce);
+    MoveCard(first,corp.archives.cards);
+   `,g.context);assert.equal(g.context.approachIce,0,mode+' removed inner ice shifts approach once');assert.equal(g.context.GetApproachEncounterIce(),g.context.middle);
+   vm.runInContext(`ChangePhase(phases.runEncounterIce);MoveCard(middle,corp.archives.cards);`,g.context);assert.equal(g.context.GetApproachEncounterIce(),null,mode+' removed approached ice is vacated');assert(g.context.NRCoreVacatedApproach(),mode+' observer sees vacated ice in either worker load order');
+   vm.runInContext(`ChangePhase(phases.runApproachIce,true);`,g.context);assert.equal(g.context.currentPhase.identifier,'Run 4.3',mode+' movement resumes after vacated encounter');
+  }finally{g.close();}
+ }
+ const bad=createGame();try{assert.throws(()=>bad.api.boot({iceInstallVersion:2}),/Unsupported ice installation/);}finally{bad.close();}
+ const source=fs.readFileSync('app/table.js','utf8'),ctx=vm.createContext({ENGINE:'test-engine'});vm.runInContext(source.slice(source.indexOf('function replayConfig('),source.indexOf('function rememberActionFocus(')),ctx);assert.equal(ctx.replayConfig({side:'runner',seed:'x',iceInstallVersion:1}).iceInstallVersion,1);assert(!Object.hasOwn(ctx.replayConfig({side:'runner',seed:'x'}),'iceInstallVersion'));assert.throws(()=>ctx.replayConfig({side:'runner',iceInstallVersion:2}),/Unsupported ice/);
+ vm.runInContext(source.slice(source.indexOf('function validateReplay('),source.indexOf('function replayConfig(')),ctx);const replay={engine:'test-engine-ice1',config:{side:'runner',seed:'x',iceInstallVersion:1},choices:[]};assert.equal(ctx.validateReplay(replay).engine,'test-engine-ice1');assert.throws(()=>ctx.validateReplay({...replay,engine:'test-engine'}),/engine and card pool/);assert.throws(()=>ctx.validateReplay({...replay,config:{side:'runner',seed:'x'}}),/engine and card pool/);assert.equal(ctx.validateReplay({engine:'test-engine',config:{side:'runner',seed:'x'},choices:[]}).engine,'test-engine');
+ assert.match(source,/start\(\{side:role,iceInstallVersion:1/);assert.match(fs.readFileSync('engine/worker.js','utf8'),/'run-position.js'/);
+ console.log('PASS production ice-install correction: exact crash prefix reaches new inward-ice rez, legacy replay pin, Gateway/Core/Vantage removal/index/vacated behavior, config validation/persistence, new-game and worker wiring.');
+})().catch(e=>{console.error(e);process.exitCode=1;});

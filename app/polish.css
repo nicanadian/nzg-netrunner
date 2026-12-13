@@ -264,3 +264,73 @@ input:focus-visible, textarea:focus-visible, select:focus-visible, summary:focus
 .player-status .hand-stat small span { display: block; color: #b8cbd3; }
 .player-status { height: auto; min-height: 32px; }
 .player-status .stats { min-width: 0; flex-wrap: wrap; row-gap: 6px; }
+
+#playback-speed { margin-left: 10px; padding: 6px 10px; font: inherit; }
+#match-event {
+  position: absolute; top: 48%; left: 50%; transform: translate(-50%,-50%);
+  z-index: 12; pointer-events: none; text-align: center; width: max-content;
+  max-width: 94%; padding: 12px 24px; border-radius: 7px;
+  color: #f3d48c; background: #091820f7; border: 1px solid currentColor;
+  box-shadow: 0 8px 32px #020e17a8;
+}
+#match-event.damage { color: #ffac92; }
+#match-event strong { display: block; font-size: 19px; }
+#match-event span { display: block; color: #e0ecee; font-size: 13px; margin-top: 4px; }
+.run-risk { font-size: 13px; color: #ffcf99; margin: 6px 0 12px; }
+.run-active .run-card-summary.agenda-reveal {
+  display: grid; padding: 12px; background: linear-gradient(145deg,#46382580,#10232c);
+  border: 1px solid #cca961; border-radius: 7px;
+}
+.run-active .agenda-reveal img { width: min(100%,130px); height: auto; margin: auto; }
+.run-active .agenda-reveal small { color: #f3d48c; font-weight: bold; }
+@media (prefers-reduced-motion:no-preference) {
+  #match-event:not([hidden]), .agenda-reveal { animation: event-arrive .22s ease-out; }
+  @keyframes event-arrive { from { opacity: .15; scale: .94; } }
+}
+
+/* Preserve the name and strength strip of each stacked piece of ice. */
+@media (min-width:761px) {
+  #servers:has(.server:nth-child(5)) { gap: 6px; }
+  #servers:has(.server:nth-child(5)) .server { min-width: 116px; padding-inline: 3px; }
+  #servers:has(.server:nth-child(5)) .server-title { letter-spacing: 0; }
+  #servers:has(.server-ice .card:nth-child(2),.server-root > :nth-child(2)) .server-root {
+    min-height: 78px; gap: 3px;
+  }
+  #servers:has(.server-ice .card:nth-child(2),.server-root > :nth-child(2)) .server-root :is(.card,.deck-back) {
+    --card: 54px; width: 54px;
+  }
+  #servers .server-root:has(> :nth-child(2)) { display: grid; grid-template-columns: repeat(2,54px); }
+  #servers .server-ice:has(.card:nth-child(2)) .card { width: 100px; height: 54px; overflow: hidden; }
+  #servers .server-ice:has(.card:nth-child(2)) .card img { width: 72px; height: 100px; top: -23px; left: 14px; }
+  #servers .server-ice:has(.card:nth-child(2)) .card + .card { margin-top: -33px; }
+  #rig.compact { gap: 5px; }
+  #rig.compact .rig-cards { gap: 5px; }
+  #rig.compact .rig-zone { padding-inline: 3px; }
+  #rig.compact .empty-zone { display: none; }
+  #rig.compact .card { --card: var(--rig-width); }
+  #rig.compact .host-location { max-width: var(--rig-width); }
+}
+
+/* Guided positions share the normal decision rail and its mobile scroll area. */
+#practice-dialog {width:min(760px,95vw);max-height:88dvh;overflow:auto}
+#practice-dialog form {float:right}
+#lesson-list {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:18px}
+#lesson-list button {display:grid;width:100%;gap:4px;margin:8px 0;text-align:left}
+#lesson-list span,#practice-status,.retries {font-size:13px;line-height:1.45}
+#practice-status,.retries {background:#142b30;border:1px solid #356260;border-radius:10px;padding:10px 12px;margin:8px 0;color:#e3efec}
+#practice-status strong,.strategy-line,#lesson-list strong {color:#7fe3cd}
+#practice-status summary,.retries summary {cursor:pointer;padding:5px 0}
+#practice-status button {padding:6px;margin-right:6px}
+.retries[open] {max-height:260px;overflow:auto}
+.retries button {width:100%;text-align:left;white-space:normal}
+
+.access-result {font-size:13px;line-height:1.4;color:#87dfcc;margin:4px 0 10px}
+.practice-club {margin:18px 0 8px;text-align:left;border-top:1px solid #39515b;padding-top:14px}
+.practice-club h3 {margin:0;color:#eff7f7;font-size:18px}
+.practice-club small {color:#abbfc8}
+.practice-club article {margin:12px 0;padding:10px 12px;border-left:3px solid #76dbca;background:#162b32;border-radius:0 8px 8px 0}
+.practice-club article:nth-of-type(2) {border-color:#f5bb79}
+.practice-club article:nth-of-type(3) {border-color:#b3a1ed}
+.practice-club strong {font-size:13px;color:#e2f1f3}
+.gameover .practice-club p {font-size:14px;line-height:1.45;margin:5px 0}
+.practice-club button {white-space:normal;overflow-wrap:anywhere;max-width:100%;text-align:left}

@@ -104,3 +104,12 @@ export function opponentBeat(before, after) {
     opponent, turn: entries.at(-1).turn, state: after,
     targets: {cards: [...new Set(ids)], server: spin?.effect.server || (['run','access','success','end','break','fire'].includes(kind) ? server : null), zones}};
 }
+
+export function playbackDelay(speed,beat) {
+  if(speed==='quick')return ['damage','score','rez'].includes(beat.kind)?850:380;
+  return 1400;
+}
+
+export function showOpponentBeat(speed,beat,teaching) {
+  return speed!=='decisions'||beat.requiresRezReview||!!(teaching&&beat.pauseForReview);
+}

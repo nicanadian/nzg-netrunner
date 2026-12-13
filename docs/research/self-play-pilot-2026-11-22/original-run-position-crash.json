@@ -1,0 +1,1821 @@
+{
+  "seed": "selfplay-terminal-test",
+  "status": "error",
+  "error": "TypeError: Cannot read properties of undefined (reading 'rezzed')\n    at Object.Init (vendor/chiriboga/phase.js:85:41)\n    at ChangePhase (vendor/chiriboga/phase.js:1796:62)\n    at ChangePhase (engine/adapter.js:72:29)\n    at ChangePhase (engine/adapter.js:114:31)\n    at globalThis.<computed> (engine/simulation/search-optimizations.js:78:29)\n    at Object.n (vendor/chiriboga/phase.js:192:33)\n    at resolve (engine/adapter.js:646:36)\n    at Object.advance (engine/adapter.js:685:7)\n    at episode (experiments/self-play/episode.cjs:9:40)\n    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)",
+  "terminal": null,
+  "points": {
+    "runner": 2,
+    "corp": 0
+  },
+  "decisions": {
+    "runner": 140,
+    "corp": 159
+  },
+  "elapsedMs": 357.108458,
+  "timing": {
+    "engineMs": 147.49707100000018,
+    "snapshotMs": 178.6519589999998,
+    "featuresMs": 4.589707000000232,
+    "inferenceMs": 9.556964000000335
+  },
+  "trace": [
+    {
+      "version": 1,
+      "command": "m",
+      "index": 0,
+      "side": "corp"
+    },
+    {
+      "version": 2,
+      "command": "m",
+      "index": 0,
+      "side": "runner"
+    },
+    {
+      "version": 8,
+      "command": "gain",
+      "index": 0,
+      "side": "corp"
+    },
+    {
+      "version": 9,
+      "command": "install",
+      "index": 6,
+      "side": "corp"
+    },
+    {
+      "version": 11,
+      "command": "play",
+      "index": 1,
+      "side": "corp"
+    },
+    {
+      "version": 13,
+      "command": "continue",
+      "index": 3,
+      "side": "corp"
+    },
+    {
+      "version": 14,
+      "command": "continue",
+      "index": 3,
+      "side": "corp"
+    },
+    {
+      "version": 26,
+      "command": "install",
+      "index": 0,
+      "side": "runner"
+    },
+    {
+      "version": 29,
+      "command": "draw",
+      "index": 0,
+      "side": "runner"
+    },
+    {
+      "version": 31,
+      "command": "trigger",
+      "index": 0,
+      "side": "runner"
+    },
+    {
+      "version": 32,
+      "command": "continue",
+      "index": 1,
+      "side": "runner"
+    },
+    {
+      "version": 34,
+      "command": "rez",
+      "index": 0,
+      "side": "corp"
+    },
+    {
+      "version": 41,
+      "command": "trigger",
+      "index": 0,
+      "side": "corp"
+    },
+    {
+      "version": 42,
+      "command": "trigger",
+      "index": 0,
+      "side": "corp"
+    },
+    {
+      "version": 48,
+      "command": "n",
+      "index": 0,
+      "side": "runner"
+    },
+    {
+      "version": 53,
+      "command": "trigger",
+      "index": 0,
+      "side": "runner"
+    },
+    {
+      "version": 57,
+      "command": "access",
+      "index": 0,
+      "side": "runner"
+    },
+    {
+      "version": 58,
+      "command": "n",
+      "index": 0,
+      "side": "runner"
+    },
+    {
+      "version": 59,
+      "command": "trigger",
+      "index": 0,
+      "side": "runner"
+    },
+    {
+      "version": 61,
+      "command": "continue",
+      "index": 0,
+      "side": "runner"
+    },
+    {
+      "version": 65,
+      "command": "gain",
+      "index": 0,
+      "side": "runner"
+    },
+    {
+      "version": 77,
+      "command": "purge",
+      "index": 0,
+      "side": "corp"
+    },
+    {
+      "version": 89,
+      "command": "run",
+      "index": 0,
+      "side": "runner"
+    },
+    {
+      "version": 92,
+      "command": "jack",
+      "index": 0,
+      "side": "runner"
+    },
+    {
+      "version": 98,
+      "command": "run",
+      "index": 2,
+      "side": "runner"
+    },
+    {
+      "version": 101,
+      "command": "n",
+      "index": 0,
+      "side": "runner"
+    },
+    {
+      "version": 108,
+      "command": "access",
+      "index": 0,
+      "side": "runner"
+    },
+    {
+      "version": 113,
+      "command": "run",
+      "index": 2,
+      "side": "runner"
+    },
+    {
+      "version": 116,
+      "command": "jack",
+      "index": 0,
+      "side": "runner"
+    },
+    {
+      "version": 122,
+      "command": "run",
+      "index": 1,
+      "side": "runner"
+    },
+    {
+      "version": 129,
+      "command": "trigger",
+      "index": 0,
+      "side": "corp"
+    },
+    {
+      "version": 130,
+      "command": "trigger",
+      "index": 0,
+      "side": "corp"
+    },
+    {
+      "version": 136,
+      "command": "n",
+      "index": 0,
+      "side": "runner"
+    },
+    {
+      "version": 143,
+      "command": "access",
+      "index": 0,
+      "side": "runner"
+    },
+    {
+      "version": 144,
+      "command": "n",
+      "index": 0,
+      "side": "runner"
+    },
+    {
+      "version": 145,
+      "command": "trigger",
+      "index": 0,
+      "side": "runner"
+    },
+    {
+      "version": 147,
+      "command": "continue",
+      "index": 0,
+      "side": "runner"
+    },
+    {
+      "version": 161,
+      "command": "play",
+      "index": 2,
+      "side": "corp"
+    },
+    {
+      "version": 162,
+      "command": "continue",
+      "index": 1,
+      "side": "corp"
+    },
+    {
+      "version": 163,
+      "command": "play",
+      "index": 0,
+      "side": "corp"
+    },
+    {
+      "version": 165,
+      "command": "install",
+      "index": 5,
+      "side": "corp"
+    },
+    {
+      "version": 167,
+      "command": "rez",
+      "index": 0,
+      "side": "corp"
+    },
+    {
+      "version": 179,
+      "command": "gain",
+      "index": 0,
+      "side": "runner"
+    },
+    {
+      "version": 181,
+      "command": "run",
+      "index": 2,
+      "side": "runner"
+    },
+    {
+      "version": 184,
+      "command": "jack",
+      "index": 0,
+      "side": "runner"
+    },
+    {
+      "version": 190,
+      "command": "run",
+      "index": 0,
+      "side": "runner"
+    },
+    {
+      "version": 193,
+      "command": "n",
+      "index": 0,
+      "side": "runner"
+    },
+    {
+      "version": 200,
+      "command": "access",
+      "index": 0,
+      "side": "runner"
+    },
+    {
+      "version": 201,
+      "command": "n",
+      "index": 0,
+      "side": "runner"
+    },
+    {
+      "version": 202,
+      "command": "trigger",
+      "index": 0,
+      "side": "runner"
+    },
+    {
+      "version": 204,
+      "command": "continue",
+      "index": 0,
+      "side": "runner"
+    },
+    {
+      "version": 208,
+      "command": "install",
+      "index": 1,
+      "side": "runner"
+    },
+    {
+      "version": 210,
+      "command": "n",
+      "index": 0,
+      "side": "runner"
+    },
+    {
+      "version": 212,
+      "command": "trigger",
+      "index": 0,
+      "side": "runner"
+    },
+    {
+      "version": 220,
+      "command": "trigger",
+      "index": 0,
+      "side": "corp"
+    },
+    {
+      "version": 225,
+      "command": "play",
+      "index": 0,
+      "side": "corp"
+    },
+    {
+      "version": 226,
+      "command": "continue",
+      "index": 1,
+      "side": "corp"
+    },
+    {
+      "version": 227,
+      "command": "install",
+      "index": 9,
+      "side": "corp"
+    },
+    {
+      "version": 229,
+      "command": "install",
+      "index": 11,
+      "side": "corp"
+    },
+    {
+      "version": 242,
+      "command": "run",
+      "index": 3,
+      "side": "runner"
+    },
+    {
+      "version": 245,
+      "command": "n",
+      "index": 0,
+      "side": "runner"
+    },
+    {
+      "version": 252,
+      "command": "access",
+      "index": 0,
+      "side": "runner"
+    },
+    {
+      "version": 253,
+      "command": "n",
+      "index": 0,
+      "side": "runner"
+    },
+    {
+      "version": 257,
+      "command": "run",
+      "index": 1,
+      "side": "runner"
+    },
+    {
+      "version": 264,
+      "command": "trigger",
+      "index": 0,
+      "side": "corp"
+    },
+    {
+      "version": 265,
+      "command": "trigger",
+      "index": 0,
+      "side": "corp"
+    },
+    {
+      "version": 271,
+      "command": "n",
+      "index": 0,
+      "side": "runner"
+    },
+    {
+      "version": 278,
+      "command": "access",
+      "index": 0,
+      "side": "runner"
+    },
+    {
+      "version": 279,
+      "command": "n",
+      "index": 0,
+      "side": "runner"
+    },
+    {
+      "version": 280,
+      "command": "trigger",
+      "index": 0,
+      "side": "runner"
+    },
+    {
+      "version": 282,
+      "command": "continue",
+      "index": 0,
+      "side": "runner"
+    },
+    {
+      "version": 286,
+      "command": "gain",
+      "index": 0,
+      "side": "runner"
+    },
+    {
+      "version": 287,
+      "command": "n",
+      "index": 0,
+      "side": "runner"
+    },
+    {
+      "version": 288,
+      "command": "run",
+      "index": 1,
+      "side": "runner"
+    },
+    {
+      "version": 289,
+      "command": "n",
+      "index": 0,
+      "side": "runner"
+    },
+    {
+      "version": 291,
+      "command": "trigger",
+      "index": 0,
+      "side": "runner"
+    },
+    {
+      "version": 297,
+      "command": "trigger",
+      "index": 0,
+      "side": "corp"
+    },
+    {
+      "version": 298,
+      "command": "trigger",
+      "index": 0,
+      "side": "corp"
+    },
+    {
+      "version": 304,
+      "command": "jack",
+      "index": 0,
+      "side": "runner"
+    },
+    {
+      "version": 317,
+      "command": "trigger",
+      "index": 0,
+      "side": "corp"
+    },
+    {
+      "version": 322,
+      "command": "install",
+      "index": 12,
+      "side": "corp"
+    },
+    {
+      "version": 324,
+      "command": "install",
+      "index": 17,
+      "side": "corp"
+    },
+    {
+      "version": 325,
+      "command": "n",
+      "index": 0,
+      "side": "corp"
+    },
+    {
+      "version": 326,
+      "command": "install",
+      "index": 12,
+      "side": "corp"
+    },
+    {
+      "version": 327,
+      "command": "trash",
+      "index": 0,
+      "side": "corp"
+    },
+    {
+      "version": 329,
+      "command": "n",
+      "index": 0,
+      "side": "corp"
+    },
+    {
+      "version": 332,
+      "command": "n",
+      "index": 0,
+      "side": "corp"
+    },
+    {
+      "version": 337,
+      "command": "n",
+      "index": 0,
+      "side": "corp"
+    },
+    {
+      "version": 340,
+      "command": "run",
+      "index": 4,
+      "side": "runner"
+    },
+    {
+      "version": 342,
+      "command": "n",
+      "index": 0,
+      "side": "corp"
+    },
+    {
+      "version": 344,
+      "command": "rez",
+      "index": 1,
+      "side": "corp"
+    },
+    {
+      "version": 345,
+      "command": "n",
+      "index": 0,
+      "side": "corp"
+    },
+    {
+      "version": 349,
+      "command": "trigger",
+      "index": 0,
+      "side": "corp"
+    },
+    {
+      "version": 350,
+      "command": "trigger",
+      "index": 0,
+      "side": "corp"
+    },
+    {
+      "version": 358,
+      "command": "run",
+      "index": 5,
+      "side": "runner"
+    },
+    {
+      "version": 360,
+      "command": "rez",
+      "index": 0,
+      "side": "corp"
+    },
+    {
+      "version": 363,
+      "command": "n",
+      "index": 0,
+      "side": "runner"
+    },
+    {
+      "version": 370,
+      "command": "access",
+      "index": 0,
+      "side": "runner"
+    },
+    {
+      "version": 371,
+      "command": "steal",
+      "index": 0,
+      "side": "runner"
+    },
+    {
+      "version": 376,
+      "command": "run",
+      "index": 0,
+      "side": "runner"
+    },
+    {
+      "version": 378,
+      "command": "n",
+      "index": 0,
+      "side": "corp"
+    },
+    {
+      "version": 380,
+      "command": "n",
+      "index": 0,
+      "side": "corp"
+    },
+    {
+      "version": 383,
+      "command": "jack",
+      "index": 0,
+      "side": "runner"
+    },
+    {
+      "version": 389,
+      "command": "run",
+      "index": 3,
+      "side": "runner"
+    },
+    {
+      "version": 392,
+      "command": "jack",
+      "index": 0,
+      "side": "runner"
+    },
+    {
+      "version": 405,
+      "command": "trigger",
+      "index": 0,
+      "side": "corp"
+    },
+    {
+      "version": 410,
+      "command": "install",
+      "index": 0,
+      "side": "corp"
+    },
+    {
+      "version": 412,
+      "command": "install",
+      "index": 6,
+      "side": "corp"
+    },
+    {
+      "version": 414,
+      "command": "install",
+      "index": 1,
+      "side": "corp"
+    },
+    {
+      "version": 415,
+      "command": "trash",
+      "index": 0,
+      "side": "corp"
+    },
+    {
+      "version": 417,
+      "command": "rez",
+      "index": 0,
+      "side": "corp"
+    },
+    {
+      "version": 429,
+      "command": "trigger",
+      "index": 0,
+      "side": "runner"
+    },
+    {
+      "version": 430,
+      "command": "continue",
+      "index": 2,
+      "side": "runner"
+    },
+    {
+      "version": 433,
+      "command": "jack",
+      "index": 0,
+      "side": "runner"
+    },
+    {
+      "version": 439,
+      "command": "run",
+      "index": 4,
+      "side": "runner"
+    },
+    {
+      "version": 446,
+      "command": "trigger",
+      "index": 0,
+      "side": "corp"
+    },
+    {
+      "version": 447,
+      "command": "trigger",
+      "index": 0,
+      "side": "corp"
+    },
+    {
+      "version": 455,
+      "command": "draw",
+      "index": 0,
+      "side": "runner"
+    },
+    {
+      "version": 457,
+      "command": "run",
+      "index": 1,
+      "side": "runner"
+    },
+    {
+      "version": 464,
+      "command": "trigger",
+      "index": 0,
+      "side": "corp"
+    },
+    {
+      "version": 465,
+      "command": "trigger",
+      "index": 0,
+      "side": "corp"
+    },
+    {
+      "version": 471,
+      "command": "jack",
+      "index": 0,
+      "side": "runner"
+    },
+    {
+      "version": 487,
+      "command": "install",
+      "index": 3,
+      "side": "corp"
+    },
+    {
+      "version": 488,
+      "command": "trash",
+      "index": 0,
+      "side": "corp"
+    },
+    {
+      "version": 490,
+      "command": "draw",
+      "index": 0,
+      "side": "corp"
+    },
+    {
+      "version": 491,
+      "command": "install",
+      "index": 3,
+      "side": "corp"
+    },
+    {
+      "version": 492,
+      "command": "n",
+      "index": 0,
+      "side": "corp"
+    },
+    {
+      "version": 504,
+      "command": "trigger",
+      "index": 0,
+      "side": "runner"
+    },
+    {
+      "version": 505,
+      "command": "continue",
+      "index": 2,
+      "side": "runner"
+    },
+    {
+      "version": 508,
+      "command": "n",
+      "index": 0,
+      "side": "runner"
+    },
+    {
+      "version": 513,
+      "command": "trigger",
+      "index": 0,
+      "side": "runner"
+    },
+    {
+      "version": 517,
+      "command": "access",
+      "index": 4,
+      "side": "runner"
+    },
+    {
+      "version": 519,
+      "command": "access",
+      "index": 1,
+      "side": "runner"
+    },
+    {
+      "version": 521,
+      "command": "access",
+      "index": 1,
+      "side": "runner"
+    },
+    {
+      "version": 523,
+      "command": "access",
+      "index": 3,
+      "side": "runner"
+    },
+    {
+      "version": 525,
+      "command": "access",
+      "index": 0,
+      "side": "runner"
+    },
+    {
+      "version": 527,
+      "command": "access",
+      "index": 0,
+      "side": "runner"
+    },
+    {
+      "version": 529,
+      "command": "access",
+      "index": 0,
+      "side": "runner"
+    },
+    {
+      "version": 533,
+      "command": "trigger",
+      "index": 0,
+      "side": "runner"
+    },
+    {
+      "version": 536,
+      "command": "run",
+      "index": 0,
+      "side": "runner"
+    },
+    {
+      "version": 538,
+      "command": "rez",
+      "index": 0,
+      "side": "corp"
+    },
+    {
+      "version": 543,
+      "command": "trigger",
+      "index": 0,
+      "side": "runner"
+    },
+    {
+      "version": 544,
+      "command": "continue",
+      "index": 0,
+      "side": "runner"
+    },
+    {
+      "version": 545,
+      "command": "trigger",
+      "index": 0,
+      "side": "runner"
+    },
+    {
+      "version": 546,
+      "command": "continue",
+      "index": 1,
+      "side": "runner"
+    },
+    {
+      "version": 549,
+      "command": "trigger",
+      "index": 0,
+      "side": "corp"
+    },
+    {
+      "version": 550,
+      "command": "continue",
+      "index": 0,
+      "side": "corp"
+    },
+    {
+      "version": 551,
+      "command": "install",
+      "index": 1,
+      "side": "corp"
+    },
+    {
+      "version": 552,
+      "command": "trash",
+      "index": 0,
+      "side": "corp"
+    },
+    {
+      "version": 559,
+      "command": "jack",
+      "index": 0,
+      "side": "runner"
+    },
+    {
+      "version": 567,
+      "command": "n",
+      "index": 0,
+      "side": "corp"
+    },
+    {
+      "version": 570,
+      "command": "n",
+      "index": 0,
+      "side": "corp"
+    },
+    {
+      "version": 575,
+      "command": "install",
+      "index": 3,
+      "side": "corp"
+    },
+    {
+      "version": 577,
+      "command": "play",
+      "index": 0,
+      "side": "corp"
+    },
+    {
+      "version": 578,
+      "command": "continue",
+      "index": 1,
+      "side": "corp"
+    },
+    {
+      "version": 579,
+      "command": "play",
+      "index": 0,
+      "side": "corp"
+    },
+    {
+      "version": 580,
+      "command": "discard",
+      "index": 0,
+      "side": "corp"
+    },
+    {
+      "version": 581,
+      "command": "rez",
+      "index": 0,
+      "side": "corp"
+    },
+    {
+      "version": 593,
+      "command": "run",
+      "index": 4,
+      "side": "runner"
+    },
+    {
+      "version": 600,
+      "command": "trigger",
+      "index": 0,
+      "side": "corp"
+    },
+    {
+      "version": 601,
+      "command": "trigger",
+      "index": 0,
+      "side": "corp"
+    },
+    {
+      "version": 609,
+      "command": "draw",
+      "index": 0,
+      "side": "runner"
+    },
+    {
+      "version": 611,
+      "command": "trigger",
+      "index": 0,
+      "side": "runner"
+    },
+    {
+      "version": 612,
+      "command": "continue",
+      "index": 0,
+      "side": "runner"
+    },
+    {
+      "version": 617,
+      "command": "n",
+      "index": 0,
+      "side": "runner"
+    },
+    {
+      "version": 619,
+      "command": "trigger",
+      "index": 0,
+      "side": "corp"
+    },
+    {
+      "version": 620,
+      "command": "trash",
+      "index": 1,
+      "side": "corp"
+    },
+    {
+      "version": 621,
+      "command": "trigger",
+      "index": 0,
+      "side": "corp"
+    },
+    {
+      "version": 622,
+      "command": "continue",
+      "index": 1,
+      "side": "corp"
+    },
+    {
+      "version": 623,
+      "command": "trigger",
+      "index": 0,
+      "side": "corp"
+    },
+    {
+      "version": 629,
+      "command": "jack",
+      "index": 0,
+      "side": "runner"
+    },
+    {
+      "version": 635,
+      "command": "gain",
+      "index": 0,
+      "side": "runner"
+    },
+    {
+      "version": 644,
+      "command": "trigger",
+      "index": 0,
+      "side": "corp"
+    },
+    {
+      "version": 649,
+      "command": "gain",
+      "index": 0,
+      "side": "corp"
+    },
+    {
+      "version": 650,
+      "command": "play",
+      "index": 1,
+      "side": "corp"
+    },
+    {
+      "version": 652,
+      "command": "continue",
+      "index": 0,
+      "side": "corp"
+    },
+    {
+      "version": 653,
+      "command": "continue",
+      "index": 1,
+      "side": "corp"
+    },
+    {
+      "version": 654,
+      "command": "draw",
+      "index": 0,
+      "side": "corp"
+    },
+    {
+      "version": 666,
+      "command": "run",
+      "index": 0,
+      "side": "runner"
+    },
+    {
+      "version": 671,
+      "command": "n",
+      "index": 0,
+      "side": "runner"
+    },
+    {
+      "version": 673,
+      "command": "trigger",
+      "index": 0,
+      "side": "corp"
+    },
+    {
+      "version": 674,
+      "command": "trash",
+      "index": 0,
+      "side": "corp"
+    },
+    {
+      "version": 675,
+      "command": "trigger",
+      "index": 0,
+      "side": "corp"
+    },
+    {
+      "version": 676,
+      "command": "continue",
+      "index": 0,
+      "side": "corp"
+    },
+    {
+      "version": 677,
+      "command": "install",
+      "index": 3,
+      "side": "corp"
+    },
+    {
+      "version": 678,
+      "command": "trash",
+      "index": 0,
+      "side": "corp"
+    },
+    {
+      "version": 680,
+      "command": "trigger",
+      "index": 0,
+      "side": "corp"
+    },
+    {
+      "version": 686,
+      "command": "n",
+      "index": 0,
+      "side": "runner"
+    },
+    {
+      "version": 693,
+      "command": "access",
+      "index": 0,
+      "side": "runner"
+    },
+    {
+      "version": 694,
+      "command": "n",
+      "index": 0,
+      "side": "runner"
+    },
+    {
+      "version": 695,
+      "command": "trigger",
+      "index": 0,
+      "side": "runner"
+    },
+    {
+      "version": 697,
+      "command": "continue",
+      "index": 0,
+      "side": "runner"
+    },
+    {
+      "version": 701,
+      "command": "run",
+      "index": 5,
+      "side": "runner"
+    },
+    {
+      "version": 703,
+      "command": "rez",
+      "index": 0,
+      "side": "corp"
+    },
+    {
+      "version": 708,
+      "command": "trigger",
+      "index": 0,
+      "side": "runner"
+    },
+    {
+      "version": 709,
+      "command": "continue",
+      "index": 2,
+      "side": "runner"
+    },
+    {
+      "version": 710,
+      "command": "n",
+      "index": 0,
+      "side": "runner"
+    },
+    {
+      "version": 712,
+      "command": "trigger",
+      "index": 0,
+      "side": "corp"
+    },
+    {
+      "version": 713,
+      "command": "continue",
+      "index": 1,
+      "side": "corp"
+    },
+    {
+      "version": 714,
+      "command": "trigger",
+      "index": 0,
+      "side": "corp"
+    },
+    {
+      "version": 722,
+      "command": "run",
+      "index": 1,
+      "side": "runner"
+    },
+    {
+      "version": 729,
+      "command": "trigger",
+      "index": 0,
+      "side": "corp"
+    },
+    {
+      "version": 730,
+      "command": "trigger",
+      "index": 0,
+      "side": "corp"
+    },
+    {
+      "version": 736,
+      "command": "jack",
+      "index": 0,
+      "side": "runner"
+    },
+    {
+      "version": 749,
+      "command": "trigger",
+      "index": 0,
+      "side": "corp"
+    },
+    {
+      "version": 754,
+      "command": "install",
+      "index": 3,
+      "side": "corp"
+    },
+    {
+      "version": 755,
+      "command": "trash",
+      "index": 0,
+      "side": "corp"
+    },
+    {
+      "version": 757,
+      "command": "gain",
+      "index": 0,
+      "side": "corp"
+    },
+    {
+      "version": 758,
+      "command": "gain",
+      "index": 0,
+      "side": "corp"
+    },
+    {
+      "version": 759,
+      "command": "rez",
+      "index": 0,
+      "side": "corp"
+    },
+    {
+      "version": 771,
+      "command": "draw",
+      "index": 0,
+      "side": "runner"
+    },
+    {
+      "version": 773,
+      "command": "install",
+      "index": 4,
+      "side": "runner"
+    },
+    {
+      "version": 776,
+      "command": "run",
+      "index": 4,
+      "side": "runner"
+    },
+    {
+      "version": 783,
+      "command": "trigger",
+      "index": 0,
+      "side": "corp"
+    },
+    {
+      "version": 784,
+      "command": "trigger",
+      "index": 0,
+      "side": "corp"
+    },
+    {
+      "version": 792,
+      "command": "draw",
+      "index": 0,
+      "side": "runner"
+    },
+    {
+      "version": 801,
+      "command": "trigger",
+      "index": 0,
+      "side": "corp"
+    },
+    {
+      "version": 806,
+      "command": "install",
+      "index": 8,
+      "side": "corp"
+    },
+    {
+      "version": 808,
+      "command": "trigger",
+      "index": 0,
+      "side": "corp"
+    },
+    {
+      "version": 810,
+      "command": "play",
+      "index": 0,
+      "side": "corp"
+    },
+    {
+      "version": 823,
+      "command": "draw",
+      "index": 0,
+      "side": "runner"
+    },
+    {
+      "version": 825,
+      "command": "run",
+      "index": 4,
+      "side": "runner"
+    },
+    {
+      "version": 830,
+      "command": "trigger",
+      "index": 0,
+      "side": "runner"
+    },
+    {
+      "version": 831,
+      "command": "continue",
+      "index": 0,
+      "side": "runner"
+    },
+    {
+      "version": 832,
+      "command": "n",
+      "index": 0,
+      "side": "runner"
+    },
+    {
+      "version": 834,
+      "command": "trigger",
+      "index": 0,
+      "side": "corp"
+    },
+    {
+      "version": 842,
+      "command": "run",
+      "index": 3,
+      "side": "runner"
+    },
+    {
+      "version": 849,
+      "command": "trigger",
+      "index": 0,
+      "side": "corp"
+    },
+    {
+      "version": 850,
+      "command": "trigger",
+      "index": 0,
+      "side": "corp"
+    },
+    {
+      "version": 868,
+      "command": "install",
+      "index": 2,
+      "side": "corp"
+    },
+    {
+      "version": 869,
+      "command": "trash",
+      "index": 0,
+      "side": "corp"
+    },
+    {
+      "version": 871,
+      "command": "install",
+      "index": 1,
+      "side": "corp"
+    },
+    {
+      "version": 872,
+      "command": "n",
+      "index": 0,
+      "side": "corp"
+    },
+    {
+      "version": 873,
+      "command": "gain",
+      "index": 0,
+      "side": "corp"
+    },
+    {
+      "version": 874,
+      "command": "n",
+      "index": 0,
+      "side": "corp"
+    },
+    {
+      "version": 877,
+      "command": "n",
+      "index": 0,
+      "side": "corp"
+    },
+    {
+      "version": 882,
+      "command": "rez",
+      "index": 0,
+      "side": "corp"
+    },
+    {
+      "version": 884,
+      "command": "trigger",
+      "index": 0,
+      "side": "corp"
+    },
+    {
+      "version": 888,
+      "command": "n",
+      "index": 0,
+      "side": "corp"
+    },
+    {
+      "version": 891,
+      "command": "draw",
+      "index": 0,
+      "side": "runner"
+    },
+    {
+      "version": 893,
+      "command": "run",
+      "index": 1,
+      "side": "runner"
+    },
+    {
+      "version": 895,
+      "command": "trigger",
+      "index": 0,
+      "side": "corp"
+    },
+    {
+      "version": 897,
+      "command": "continue",
+      "index": 16,
+      "side": "corp"
+    },
+    {
+      "version": 904,
+      "command": "trigger",
+      "index": 0,
+      "side": "corp"
+    },
+    {
+      "version": 905,
+      "command": "trigger",
+      "index": 0,
+      "side": "corp"
+    },
+    {
+      "version": 911,
+      "command": "jack",
+      "index": 0,
+      "side": "runner"
+    },
+    {
+      "version": 917,
+      "command": "run",
+      "index": 1,
+      "side": "runner"
+    },
+    {
+      "version": 924,
+      "command": "trigger",
+      "index": 0,
+      "side": "corp"
+    },
+    {
+      "version": 925,
+      "command": "trigger",
+      "index": 0,
+      "side": "corp"
+    },
+    {
+      "version": 931,
+      "command": "n",
+      "index": 0,
+      "side": "runner"
+    },
+    {
+      "version": 938,
+      "command": "access",
+      "index": 0,
+      "side": "runner"
+    },
+    {
+      "version": 939,
+      "command": "n",
+      "index": 0,
+      "side": "runner"
+    },
+    {
+      "version": 940,
+      "command": "trigger",
+      "index": 0,
+      "side": "runner"
+    },
+    {
+      "version": 942,
+      "command": "continue",
+      "index": 0,
+      "side": "runner"
+    },
+    {
+      "version": 946,
+      "command": "draw",
+      "index": 0,
+      "side": "runner"
+    },
+    {
+      "version": 958,
+      "command": "install",
+      "index": 7,
+      "side": "corp"
+    },
+    {
+      "version": 959,
+      "command": "n",
+      "index": 0,
+      "side": "corp"
+    },
+    {
+      "version": 960,
+      "command": "play",
+      "index": 0,
+      "side": "corp"
+    },
+    {
+      "version": 962,
+      "command": "advance",
+      "index": 0,
+      "side": "corp"
+    },
+    {
+      "version": 974,
+      "command": "run",
+      "index": 3,
+      "side": "runner"
+    },
+    {
+      "version": 981,
+      "command": "trigger",
+      "index": 0,
+      "side": "corp"
+    },
+    {
+      "version": 982,
+      "command": "trigger",
+      "index": 0,
+      "side": "corp"
+    },
+    {
+      "version": 990,
+      "command": "gain",
+      "index": 0,
+      "side": "runner"
+    },
+    {
+      "version": 992,
+      "command": "run",
+      "index": 3,
+      "side": "runner"
+    },
+    {
+      "version": 999,
+      "command": "trigger",
+      "index": 0,
+      "side": "corp"
+    },
+    {
+      "version": 1000,
+      "command": "trigger",
+      "index": 0,
+      "side": "corp"
+    },
+    {
+      "version": 1008,
+      "command": "run",
+      "index": 0,
+      "side": "runner"
+    },
+    {
+      "version": 1015,
+      "command": "trigger",
+      "index": 0,
+      "side": "corp"
+    },
+    {
+      "version": 1016,
+      "command": "trash",
+      "index": 0,
+      "side": "corp"
+    },
+    {
+      "version": 1017,
+      "command": "trigger",
+      "index": 0,
+      "side": "corp"
+    },
+    {
+      "version": 1018,
+      "command": "continue",
+      "index": 1,
+      "side": "corp"
+    },
+    {
+      "version": 1019,
+      "command": "install",
+      "index": 10,
+      "side": "corp"
+    },
+    {
+      "version": 1020,
+      "command": "n",
+      "index": 0,
+      "side": "corp"
+    },
+    {
+      "version": 1021,
+      "command": "trigger",
+      "index": 0,
+      "side": "corp"
+    },
+    {
+      "version": 1027,
+      "command": "n",
+      "index": 0,
+      "side": "runner"
+    },
+    {
+      "version": 1034,
+      "command": "access",
+      "index": 0,
+      "side": "runner"
+    },
+    {
+      "version": 1035,
+      "command": "n",
+      "index": 0,
+      "side": "runner"
+    },
+    {
+      "version": 1036,
+      "command": "trigger",
+      "index": 0,
+      "side": "runner"
+    },
+    {
+      "version": 1038,
+      "command": "continue",
+      "index": 0,
+      "side": "runner"
+    },
+    {
+      "version": 1052,
+      "command": "install",
+      "index": 1,
+      "side": "corp"
+    },
+    {
+      "version": 1053,
+      "command": "trash",
+      "index": 0,
+      "side": "corp"
+    },
+    {
+      "version": 1054,
+      "command": "trash",
+      "index": 0,
+      "side": "corp"
+    },
+    {
+      "version": 1056,
+      "command": "play",
+      "index": 1,
+      "side": "corp"
+    },
+    {
+      "version": 1057,
+      "command": "continue",
+      "index": 1,
+      "side": "corp"
+    },
+    {
+      "version": 1058,
+      "command": "install",
+      "index": 7,
+      "side": "corp"
+    },
+    {
+      "version": 1059,
+      "command": "trash",
+      "index": 0,
+      "side": "corp"
+    },
+    {
+      "version": 1072,
+      "command": "run",
+      "index": 2,
+      "side": "runner"
+    },
+    {
+      "version": 1074,
+      "command": "rez",
+      "index": 0,
+      "side": "corp"
+    },
+    {
+      "version": 1081,
+      "command": "trigger",
+      "index": 0,
+      "side": "corp"
+    },
+    {
+      "version": 1082,
+      "command": "trigger",
+      "index": 0,
+      "side": "corp"
+    },
+    {
+      "version": 1090,
+      "command": "run",
+      "index": 1,
+      "side": "runner"
+    },
+    {
+      "version": 1092,
+      "command": "rez",
+      "index": 0,
+      "side": "corp"
+    },
+    {
+      "version": 1097,
+      "command": "n",
+      "index": 0,
+      "side": "runner"
+    },
+    {
+      "version": 1099,
+      "command": "trigger",
+      "index": 0,
+      "side": "corp"
+    },
+    {
+      "version": 1100,
+      "command": "continue",
+      "index": 0,
+      "side": "corp"
+    },
+    {
+      "version": 1101,
+      "command": "install",
+      "index": 0,
+      "side": "corp"
+    },
+    {
+      "version": 1102,
+      "command": "trash",
+      "index": 1,
+      "side": "corp"
+    },
+    {
+      "version": 1103,
+      "command": "trash",
+      "index": 0,
+      "side": "corp"
+    },
+    {
+      "version": 1110,
+      "command": "n",
+      "index": 0,
+      "side": "runner"
+    }
+  ],
+  "trajectories": {
+    "runner": [],
+    "corp": []
+  }
+}

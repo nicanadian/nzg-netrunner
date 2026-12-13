@@ -34,7 +34,7 @@ async function main(){
   const {fingerprint}=require(path.join(runtimeRoot,'engine/simulation/batch.cjs'));
   if(manifest.engineHash!==fingerprint(runtimeRoot))throw Error('Engine revision changed; replay requires its original runtime snapshot.');
   const runner=require(path.join(runtimeRoot,'engine/simulation/isolated.cjs')).runIsolated;
-  const actual=await runner({id:result.jobId,seed:result.seed,runner:manifest.runner,corp:manifest.corp,limits:{...manifest.limits,wallMs:Number(opts['wall-ms']||manifest.limits.wallMs)},mode:manifest.mode,aiPolicy:manifest.aiPolicy,rulesVersion:manifest.rulesVersion});
+  const actual=await runner({id:result.jobId,seed:result.seed,runner:manifest.runner,corp:manifest.corp,limits:{...manifest.limits,wallMs:Number(opts['wall-ms']||manifest.limits.wallMs)},mode:manifest.mode,aiPolicy:manifest.aiPolicy,iceInstallVersion:manifest.iceInstallVersion,rulesVersion:manifest.rulesVersion});
   if(result.status==='timeout'){
    const compared=Math.min(result.trace?.length||0,actual.trace?.length||0);
    if(JSON.stringify(result.trace?.slice(0,compared))!==JSON.stringify(actual.trace?.slice(0,compared)))throw Error('Replay decision prefix mismatch.');

@@ -16,21 +16,21 @@ let approached=null,vacated=null;
 const change=ChangePhase,move=MoveCardByIndex,automatic=AutomaticTriggers,getIce=GetApproachEncounterIce;
 AutomaticTriggers=function(name,...args){if(name==='automaticOnRunBegins'){approached=null;vacated=null;}return automatic.call(this,name,...args);};
 MoveCardByIndex=function(index,from,to,...args){
- if(enabled()&&attackedServer&&from===attackedServer.ice&&from!==to&&index>=0&&index<from.length){
+ if((enabled()&&globalThis.NRRunPositionVersion!==1)&&attackedServer&&from===attackedServer.ice&&from!==to&&index>=0&&index<from.length){
   if(index<approachIce)approachIce--;
   else if(index===approachIce&&from[index]===approached)vacated=attackedServer;
  }
  return move.call(this,index,from,to,...args);
 };
 ChangePhase=function(next,skipInit=false){
- if(enabled()&&next===phases.runApproachIce){
+ if((enabled()&&globalThis.NRRunPositionVersion!==1)&&next===phases.runApproachIce){
   if(skipInit&&vacated===attackedServer){encountering=false;subroutine=-1;return change.call(this,phases.runDecideContinue);}
   if(!skipInit){approached=attackedServer?.ice[approachIce]||null;vacated=null;}
  }else if(next===phases.runEncounterIce||next===phases.runDecideContinue)approached=null;
  return change.apply(this,arguments);
 };
-GetApproachEncounterIce=function(){return enabled()&&vacated&&vacated===attackedServer?null:getIce.apply(this,arguments);};
-globalThis.NRCoreVacatedApproach=()=>enabled()&&vacated&&vacated===attackedServer;
+GetApproachEncounterIce=function(){return (enabled()&&globalThis.NRRunPositionVersion!==1)&&vacated&&vacated===attackedServer?null:getIce.apply(this,arguments);};
+globalThis.NRCoreVacatedApproach=()=>globalThis.NRRunPositionVersion===1?!!globalThis.NRRunPositionVacated?.():enabled()&&vacated&&vacated===attackedServer;
 })();
 (function(){
 'use strict';

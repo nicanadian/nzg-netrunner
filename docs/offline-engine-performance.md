@@ -51,3 +51,19 @@ node scripts/benchmark-search.cjs /absolute/path/to/old/runtime tmp/new-search-c
 ```
 
 The script freezes the current runtime too, rotates mode order, requires complete transcript/outcome parity and refuses to overwrite an existing report. It does not update golden test fixtures automatically.
+
+## 22 November follow-up: stepping and trigger cost
+
+The [new matched-trace and CPU study](research/engine-performance-2026-11-22/report.md) profiles learned-policy-style two-player stepping separately from native AI faceoffs. The existing trigger-presence guard reduces a 40-game / 9,226-choice replay panel from 12.115 to 6.064 seconds with identical versions, outcomes and points. Future self-play runs now enable it; full training throughput was not remeasured. Snapshot-free controls show further observation overhead, while callback/card-list routines dominate sampled CPU time. The report prioritizes lower-allocation traversal, compact actor observations and carefully invalidated callback indexing; those further optimizations are proposals, not claimed speedups.
+
+New games/benchmarks record `iceInstallVersion: 1`, fixing Brân's pending inward installation position and vacated approached/encountered ice. Saved configurations without this field retain their original transitions. Browser replay normalization and CLI manifests/replay carry the version explicitly. Published 0.3.0 packages remain unchanged.
+
+## 22 November implementation: traversal, callback candidates and compact observations
+
+The three follow-up changes are now implemented. The [controlled before/after report](research/engine-optimizations-2026-11-22/report.md) compares a frozen pre-change engine against the current implementation, with the existing fast guard and ice-install correction enabled in both.
+
+Forty matched replays fell from **6.212 to 4.219 seconds (1.47× throughput)**. Forty actual initial-policy rollouts, including observation/encoding/inference and trajectory collection, fell from **6.697 to 4.697 seconds (1.43×)**. Six existing native-AI games fell from **8.545 to 7.697 seconds (1.11×)** with unchanged search budgets. Complete decisions and outcomes match; model input/action/reward streams also match. Whole-training throughput, worker IPC and optimizer updates were not measured in this comparison.
+
+Installed/all-card traversal avoids concatenation chains. Callback candidates are reconciled in current zone order on every lookup, with live eligibility and a conservative original-path fallback for ability-suppression modifiers. Native search uses its existing invalidated card-list cache through an internal read-only visitor. Core hosted-uninstalled, nested hosted/private cards and set-aside semantics remain covered in both load orders. Public result arrays remain fresh.
+
+The self-play adapter now emits actor-filtered `compact-v1` observations. Across 4,613 checked decisions, full UI snapshots match the frozen baseline and compact numeric features/legal handles match the full view. Serialized observation payload is **68.7% smaller**; serialization was measured outside the timing loop. Historical source bundles/reports and published packages remain unchanged. See the report for limits, per-game data, transcript hashes, ablation controls and reproduction commands.

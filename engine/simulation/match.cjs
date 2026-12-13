@@ -8,7 +8,7 @@ async function play(job,onCheckpoint=null){
  const game=createGame({...profile.runtime,searchOptimizations:job.searchOptimizations});let state,status='decision-limit',error;
  try{
   if(job.runner.pool!==job.corp.pool)throw Error('Deck pools must match.');
-  game.api.boot({side:'runner',faceoff:true,aiPolicy:job.aiPolicy,simulationFast:job.mode!=='reference',seed:job.seed,rulesVersion:job.rulesVersion||profile.rulesVersion,...(job.runner.pool!=='gateway-v1'?{cardPool:job.runner.pool}:{}),deckDocuments:{runner:job.runner,corp:job.corp}});
+  game.api.boot({side:'runner',faceoff:true,iceInstallVersion:job.iceInstallVersion,aiPolicy:job.aiPolicy,simulationFast:job.mode!=='reference',seed:job.seed,rulesVersion:job.rulesVersion||profile.rulesVersion,...(job.runner.pool!=='gateway-v1'?{cardPool:job.runner.pool}:{}),deckDocuments:{runner:job.runner,corp:job.corp}});
   while(game.api.metrics().steps<job.limits.decisions){
    const remaining=job.limits.decisions-game.api.metrics().steps;
    state=await game.api.advance(Math.min(300,remaining),null,job.mode!=='reference',choice=>{trace.push(choice);if(onCheckpoint&&trace.length%100===0)onCheckpoint({trace:trace.slice(-100),state:game.api.summary()});});

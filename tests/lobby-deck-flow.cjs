@@ -8,7 +8,7 @@ const context=vm.createContext({
   localStorage:{getItem:key=>storage.get(key)||null},SAVE:'test-save',
   deferredAutomatic:{},activePlan:{},installTransaction:{},automaticReceiptBefore:{},
   worker:{terminate(){terminated++;}},watchdog:null,presentationTimer:null,
-  clearTimeout(){},stopOpponentPlayback(){},closeDialogs(){},hideHover(){},
+  clearTimeout(){},stopOpponentPlayback(){},renderCharacterPicker(){},closeDialogs(){},hideHover(){},
   resumeSummary:saved=>saved?'Saved matchup':'',crypto,
   start:(...args)=>{started=args;},validateReplay:save=>save,
   state:{terminal:{winner:'corp'}},session:null,
@@ -68,7 +68,7 @@ async function checkLobbyInspection(){
     return elements.get(selector);
   };
   const inspector=vm.createContext({
-    ...counters,virusStatus,corpAssetRezHint,corpIceRezHint,rulesTextHTML,DATA,$:get,
+    ...counters,...await import('../app/strategy.mjs'),virusStatus,corpAssetRezHint,corpIceRezHint,rulesTextHTML,DATA,$:get,
     state:undefined,busy:false,installTransaction:null,opponentCurrent:null,
     hideHover(){},gameHelper:{setSelected(card){selected=card;}},esc:String,
   });

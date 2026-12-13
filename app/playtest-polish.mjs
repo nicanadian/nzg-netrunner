@@ -6,6 +6,7 @@ export function rulesTextHTML(text){
 export function optionLabel(option,state){
  if(!option.card&&!option.subroutine&&option.label==='Continue'){
   const title=state.phase.title;
+  if(title==='Zahya Sadeghi')return 'Save ability for later this turn';
   if(/may rez.*ignoring all costs/i.test(title))return 'Decline free rez';
   if(/may add.*Archives.*HQ/i.test(title))return 'Leave Archives unchanged';
   if(/may install/i.test(title)||/^Ansel [12]\.0$/.test(state.phase.source||'')&&state.phase.identifier==='Run Subroutines')return 'Do not install a card';
@@ -29,7 +30,7 @@ export function installationGroups(options){
  }
  return [...groups.values()];
 }
-export function clickBreakBatch(state){
+export function clickBreakBatch(state,stopsOnly=false){
  if(state?.terminal||state?.side!=='runner'||state.active!=='runner'||!state.run?.encountering)return null;
  const ice=state.run.card;if(ice?.hidden||!ice?.subTypes?.includes('Bioroid'))return null;
  const group=state.decision?.commands.find(c=>c.command==='continue'&&c.options.some(o=>o.subroutine&&o.sourceId===ice.id&&o.targetId===ice.id));
@@ -39,9 +40,13 @@ export function clickBreakBatch(state){
  // A fresh, unpaid selection only. Ansel 2.0's included second break is free
  // and must not create another paid plan or overstate the cost.
  if(options.some(o=>o.cost?.clicks!==clicks)||/without paying|another subroutine/i.test(state.phase.title))return null;
- const targets=options.map(o=>o.subroutine),cost=Math.ceil(targets.length/capacity)*clicks;
- if(targets.length!==ice.subroutines.filter(s=>!s.broken).length)return null;
- return cost<=state.runner.clicks?{iceId:ice.id,cardId:ice.id,cardName:ice.title,targets,iceText:ice.subroutines.map(s=>s.text),clicks,capacity,ceiling:cost,initialClicks:state.runner.clicks}:null;
+ if(options.length!==ice.subroutines.filter(s=>!s.broken).length)return null;
+ const targets=options.map(o=>o.subroutine).filter(n=>!stopsOnly||/^End the run\.?$/i.test(ice.subroutines[n-1]?.text));
+ // Leave optional effects up to the player. Don't duplicate a single target
+ // or the existing full-break shortcut, or start a multi-break payment.
+ if(stopsOnly&&(capacity!==1||targets.length<2||targets.length===options.length))return null;
+ const cost=Math.ceil(targets.length/capacity)*clicks;
+ return cost<=state.runner.clicks?{stopsOnly,iceId:ice.id,cardId:ice.id,cardName:ice.title,targets,iceText:ice.subroutines.map(s=>s.text),clicks,capacity,ceiling:cost,initialClicks:state.runner.clicks}:null;
 }
 export function clickBreakPlan(state,plan){
  if(state.terminal||state.run?.card?.id!==plan.iceId)return {status:'invalid'};

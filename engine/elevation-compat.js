@@ -3,6 +3,7 @@
   // Elevation can host cards without installing them (Détente, Bahram). The
   // Gateway core assumes every hosted card is installed; honor the explicit flag.
   const checkInstalled=CheckInstalled,installedCards=InstalledCards;
+  globalThis.NRInstalledCardsFilterUninstalled=true;
   CheckInstalled=function(card){return !!card && !card.notInstalled && checkInstalled(card);};
   InstalledCards=function(player=null){return installedCards(player).filter(card=>!card.notInstalled);};
 

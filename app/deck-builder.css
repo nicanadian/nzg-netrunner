@@ -229,3 +229,25 @@ body:has(.deck-builder[open], .builder-card-preview[open]) { overflow: hidden; }
 .builder-baseline {padding:12px;margin:10px 0;border:1px solid var(--builder-border);border-radius:4px;background:var(--builder-field);font-size:12px;line-height:1.6}
 .builder-baseline p {margin:5px 0;color:var(--builder-copy)}
 .builder-help a {color:var(--cyan)}
+
+/* Community deck guides share the library and card inspector. */
+.net-tabs button[aria-pressed=true] { background:#e4c278; color:#132027; border-color:#e4c278; }
+.net-intro { color:#bfd1d7; font-size:14px; line-height:1.5; margin:0 0 16px; }
+.net-library { align-items:stretch; grid-template-columns:repeat(auto-fit,minmax(min(305px,100%),1fr)); }
+.net-library article { min-width:0; border-top:2px solid #8bcac3; }
+.net-library article:first-child { border-top-color:#e4c278; }
+.net-library small { color:#e4c278; text-transform:uppercase; font-weight:600; }
+.net-library h3 { font-size:21px; margin-bottom:0; }
+.net-library p,.net-plan p { font-size:13px; color:#ccdce2; line-height:1.55; margin:4px 0; }
+.net-plan h4 { color:#f4ebd6; margin:14px 0 3px; font-size:14px; }
+.net-plan .net-author,.net-plan .net-author a { margin:3px 0 8px; font-size:12px; }
+.net-plan a { color:#9be0da; }
+.net-keys { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:7px; max-width:360px; }
+.net-keys button[data-guide-id] { border:0; padding:0; margin:0; min-width:0; display:block; background:transparent; color:#d2e6e8; font:inherit; align-self:start; }
+.net-keys button:hover { color:#f2cd84; }
+.net-keys button:hover img { outline:2px solid currentColor; }
+.net-keys img { display:block; width:100%; border-radius:4px; aspect-ratio: 743/1033; }
+.net-keys span { display:block; margin-top:5px; font-size:11px; line-height:1.3; overflow-wrap:anywhere; }
+.net-guide { background:#10252e; padding:12px; border:1px solid #81b5b84d; border-radius:6px; margin:12px 0; }
+.net-guide summary { color:#efd291; font-weight:600; cursor:pointer; font-size:14px; }
+.net-library .builder-library-actions { margin:6px 0; padding-top:4px; }

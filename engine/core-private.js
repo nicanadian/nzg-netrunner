@@ -4,7 +4,8 @@
 'use strict';const enabled=()=>globalThis.NRCoreRulesVersion==='26.03-core-2';
 const windowFor=(phase,player,cards,label)=>{phase.corePrivateView={player,cards:cards.slice(),label};return phase;};
 const all=AllCards;
-AllCards=function(player){const result=all(player);if(!enabled())return result;const seen=new Set(result);function visit(card){for(const held of card.hostedCards||[]){if((player==null||held.player===player)&&!seen.has(held)){result.push(held);seen.add(held);}visit(held);}}for(const card of result.slice())visit(card);for(const p of [corp,runner])if(player==null||player===p)for(const card of p.identityCard?.setAsideCards||[])if(!seen.has(card)){result.push(card);seen.add(card);}return result;};
+globalThis.NRAppendPrivateCards=function(result,player){if(!enabled())return result;const seen=new Set(result);function visit(card){for(const held of card.hostedCards||[]){if((player==null||held.player===player)&&!seen.has(held)){result.push(held);seen.add(held);}visit(held);}}for(const card of result.slice())visit(card);for(const p of [corp,runner])if(player==null||player===p)for(const card of p.identityCard?.setAsideCards||[])if(!seen.has(card)){result.push(card);seen.add(card);}return result;};
+AllCards=function(player){return NRAppendPrivateCards(all(player),player);};
 function aside(card){corp.identityCard.setAsideCards ||= [];MoveCard(card,corp.identityCard.setAsideCards);}
 function search(source,operationOnly){
  DecisionPhase(corp,[{pay:true,label:'Spend 1 agenda counter to search R&D',button:'Spend counter and search'},{pay:false,label:'Keep agenda counter',button:'Keep agenda counter'}],function(params){

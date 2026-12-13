@@ -117,3 +117,7 @@
   .run-active .run-footer-controls .action-button small { font-size: 9px; margin-top: 2px; }
 }
 @media (prefers-reduced-motion: reduce) { .run-active .decision-rail { animation: none; } }
+.mobile-access {display:none}
+@media(max-width:900px){
+  .run-pane-actions .mobile-access,.run-active:not(.run-pane-ice) .mobile-access {display:block;font-size:13px;line-height:1.4;color:#f3dfbb;margin-top:6px}
+}

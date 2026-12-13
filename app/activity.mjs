@@ -45,3 +45,26 @@ export function activityModel(state, view = 'opponent') {
     title: recap ? responses ? `${name} responses · your turn ${Math.ceil(turn / 2)}` : `${name} · turn ${Math.ceil(turn / 2)}${live ? ' · in progress' : ''}` : 'Latest activity',
     summary: recap ? [...highlights, `${entries.length} events · oldest first`].join(' · ') : 'Last 16 events · newest first'};
 }
+
+// Compare visible snapshots, including changes that skipped opponent playback.
+// The same event can appear in both a resource update and a decision snapshot.
+export function matchEvent(before,after) {
+  if(!before)return null;
+  const added=after.historyCount-before.historyCount;
+  const damage=added>0&&after.history.slice(-added).findLast(e=>e.damage)?.damage;
+  if(damage)return {
+    kind:'damage',title:damage.amount+' '+damage.type+' damage',
+    detail:(damage.card?.title||'Card effect')+' · '+(damage.amount>damage.gripBefore?'Flatline':
+      'Grip '+damage.gripBefore+' → '+Math.max(0,damage.gripBefore-damage.amount))
+  };
+  for(const side of ['corp','runner']){
+    const player=after[side],delta=player.points-before[side].points;
+    if(delta<=0)continue;
+    const cards=player.score.filter(c=>!c.hidden&&!before[side].score.some(old=>old.id===c.id));
+    return {
+      kind:'score',title:(side==='corp'?'Corp scores':'Runner steals')+' · +'+delta,
+      detail:[cards.map(c=>c.title).join(' + '),player.points+' / 7 agenda points'].filter(Boolean).join(' · ')
+    };
+  }
+  return null;
+}

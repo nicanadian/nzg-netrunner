@@ -45,7 +45,7 @@ function summarize(results){
  const aiSummary={totals:aiTotals,averageRunnerRuns:n?(aiTotals.runner.runs||0)/n:null,lowPressureGames:complete.filter(r=>(r.aiAudit?.totals.runner.runs??Infinity)<=1).length};
  return {jobs:results.length,statuses:results.reduce((a,r)=>(a[r.status]=(a[r.status]||0)+1,a),{}),wins,runnerWinRate:n?p:null,runnerWilson95:n?[Math.max(0,center-half),Math.min(1,center+half)]:null,p50Ms:times[Math.floor(times.length*.5)]||0,p95Ms:times[Math.min(times.length-1,Math.floor(times.length*.95))]||0,aiSummary,policyNotice:'Versioned native/pressure policies; hidden-information behavior and expansion AI coverage are not certified. Results describe the selected policy.'};
 }
-async function runBatch({runner,corp,games=1,workers=1,seed='1',out,wallMs=60000,decisions=100000,mode='fast',aiPolicy='native-v1',traceEvery=100,onProgress=()=>{}}){
+async function runBatch({runner,corp,games=1,workers=1,seed='1',out,wallMs=60000,decisions=100000,mode='fast',aiPolicy='native-v1',iceInstallVersion=1,traceEvery=100,onProgress=()=>{}}){
  const profile=forPool(runner.pool),documents=profile.documents;
  for(const [side,deck]of Object.entries({runner,corp})){const v=documents.validate(deck);if(!v.valid||deck.side!==side)throw Error(`${side}: ${[...v.errors,...v.support].map(e=>e.message).join('; ')||'wrong side'}`);}
  if(runner.pool!==corp.pool)throw Error('Deck pools must match.');
@@ -53,8 +53,9 @@ async function runBatch({runner,corp,games=1,workers=1,seed='1',out,wallMs=60000
  if(!Number.isInteger(workers)||workers<1||workers>64)throw Error('Workers must be an integer from 1 to 64.');
  for(const [label,n]of Object.entries({wallMs,decisions,traceEvery}))if(!Number.isSafeInteger(n)||n<1)throw Error(`${label} must be a positive integer.`);
  if(!['fast','reference'].includes(mode))throw Error('Mode must be fast or reference.');
- if(!['native-v1','pressure-v1'].includes(aiPolicy))throw Error('Unsupported AI policy: '+aiPolicy);
- const spec={schemaVersion:1,rulesVersion:profile.rulesVersion,engineHash:fingerprint(),policy:aiPolicy,aiPolicy,runner:documents.normalize(runner),corp:documents.normalize(corp),runnerHash:await documents.revision(runner),corpHash:await documents.revision(corp),games,seed:String(seed),limits:{wallMs,decisions},mode,traceEvery};
+ if(!['native-v1','pressure-v1','pressure-v2'].includes(aiPolicy))throw Error('Unsupported AI policy: '+aiPolicy);
+ if(iceInstallVersion!==undefined&&iceInstallVersion!==1)throw Error('Unsupported ice installation version.');
+ const spec={schemaVersion:1,iceInstallVersion,rulesVersion:profile.rulesVersion,engineHash:fingerprint(),policy:aiPolicy,aiPolicy,runner:documents.normalize(runner),corp:documents.normalize(corp),runnerHash:await documents.revision(runner),corpHash:await documents.revision(corp),games,seed:String(seed),limits:{wallMs,decisions},mode,traceEvery};
  const experimentHash=hash(spec);out=path.resolve(out);
  const sourceRoot=path.resolve(__dirname,'../..');
  if(out===sourceRoot||['engine','vendor'].some(dir=>out===path.join(sourceRoot,dir)||out.startsWith(path.join(sourceRoot,dir)+path.sep)))throw Error('Results must not overwrite engine source directories.');
@@ -67,7 +68,7 @@ async function runBatch({runner,corp,games=1,workers=1,seed='1',out,wallMs=60000
  const results=[],queue=[];let finished=0;
  for(let i=0;i<games;i++){
   const id=hash(experimentHash+':'+i).slice(0,24),file=path.join(out,'jobs',id+'.json');
-  const job={id,index:i,seed:`${seed}:${i}`,runner:spec.runner,corp:spec.corp,limits:spec.limits,mode,aiPolicy,rulesVersion:spec.rulesVersion};
+  const job={id,index:i,seed:`${seed}:${i}`,runner:spec.runner,corp:spec.corp,limits:spec.limits,mode,aiPolicy,iceInstallVersion:spec.iceInstallVersion,rulesVersion:spec.rulesVersion};
   if(fs.existsSync(file)){const result=JSON.parse(fs.readFileSync(file));if(result.jobId!==id||result.seed!==job.seed)throw Error('Corrupt resumed job '+id);results.push(result);finished++;}else queue.push(job);
  }
  await Promise.all(Array.from({length:Math.min(workers,queue.length)},async()=>{

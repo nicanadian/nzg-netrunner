@@ -72,11 +72,12 @@ export function secondaryAbility(option, state) {
   }
   return option.secondary || option.abilityKind==='boost' || !!state.run?.encountering && option.abilityKind==='break' && state.run.tools?.find(t=>t.card.id===option.card?.id)?.unbroken===0;
 }
-export function assistedChoice(state, {skipBoostWindows=true, streamline=true, hold=false}={}) {
+export function assistedChoice(state, {skipBoostWindows=true, streamline=true, hold=false, archives=false}={}) {
   if (!state?.decision || state.terminal || state.active!==state.side) return null;
   if (iceRezWarning(state)) return null;
   if (skipBoostWindows && !hold && state.quietWindow) return quietPass(state);
   const choice=state.assistance;
+  if(choice?.kind==='archive-sequence' && (!archives||hold))return null;
   if (!streamline || !choice || hold && ['optional-window','cleared-encounter'].includes(choice.kind)) return null;
   const option=state.decision.commands.find(c=>c.command===choice.command)?.options.find(o=>o.index===choice.index);
   return option ? choice : null;
@@ -108,4 +109,28 @@ export function paidAbilityFinish(state) {
   if(option.card||option.multi||option.subroutine||option.cost?.credits||option.cost?.clicks||option.cost?.virus)return null;
   const tool=state.run.tools?.find(t=>t.card.id===option.sourceId);
   return tool?.kind==='breaker'&&tool.breakCount===2 ? {command:'continue',index:option.index} : null;
+}
+
+// A shortcut authorizes exactly one counter on the advertised target.
+// Recheck the native choice after the worker opens the targeting phase.
+export function virusBreakQuote(state, option) {
+  const ice=state.run?.card;
+  const tool=state.run?.tools?.find(t=>t.card.id===option.card?.id);
+  if(state.side!=='runner'||!state.run?.encountering||ice?.hidden||!ice?.subroutines||
+    tool?.kind!=='hosted-virus'||!tool.enabled||!tool.matches||!tool.counters||
+    option.cost?.virus!==1||Object.keys(option.cost).length!==1)return null;
+  const remaining=ice.subroutines.map((s,i)=>({...s,index:i+1})).filter(s=>!s.broken&&!s.fired);
+  if(remaining.length!==1)return null;
+  return {source:tool.card.id,ice:ice.id,subroutine:remaining[0].index,text:remaining[0].text};
+}
+
+export function virusBreakTarget(state, quote) {
+  if(!quote||state.terminal||state.active!=='runner'||state.side!=='runner'||!state.run?.encountering||
+    state.run.card?.id!==quote.ice||state.decision?.commands.length!==1)return null;
+  const [group]=state.decision.commands;
+  const sub=state.run.card.subroutines[quote.subroutine-1];
+  if(!sub||sub.broken||sub.fired||sub.text!==quote.text||group.command!=='continue'||group.options.length!==1)return null;
+  const [o]=group.options;
+  return o.sourceId===quote.source&&o.targetId===quote.ice&&o.subroutine===quote.subroutine&&
+    o.cost?.virus===1&&Object.keys(o.cost).length===1?{command:'continue',index:o.index}:null;
 }

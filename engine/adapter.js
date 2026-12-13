@@ -21,9 +21,10 @@
   // dynamically added callbacks and lingering effects are checked on every call.
   const instances=[],instanceCard=InstanceCard,activeTriggers=ChoicesActiveTriggers;
   InstanceCard=function(...args){const card=instanceCard.apply(this,args);instances.push(card);return card;};
+  globalThis.NRCallbackPresent=callbackName=>instances.some(card=>typeof card[callbackName]!=='undefined') || lingeringEffects.some(effect=>typeof effect[callbackName]!=='undefined');
+  globalThis.NRCallbackPossible=callbackName=>!config?.simulationFast || NRCallbackPresent(callbackName);
   ChoicesActiveTriggers=function(callbackName,player=null){
-    if(config?.simulationFast && !instances.some(card=>typeof card[callbackName]!=='undefined') &&
-       !lingeringEffects.some(effect=>typeof effect[callbackName]!=='undefined'))return [];
+    if(!NRCallbackPossible(callbackName))return [];
     return activeTriggers(callbackName,player);
   };
   const noop = () => {};
@@ -42,6 +43,25 @@
   // CR 7.3.1a: an accessed object stays visible until this breach ends.
   // Remember its zone too: a card changing zones becomes a new object.
   const breachVisibility = new Map();
+  // Observe the real list before R&D narrows it to the top card. Calling this
+  // again from snapshot() would reshuffle HQ and change deterministic replays.
+  let remainingAccesses=0,accessNumber=0,previousAccess=null,currentAccess=null;
+  const originalAccessList=AccessCardList;
+  AccessCardList=function(...args){
+    const list=originalAccessList.apply(this,args);
+    remainingAccesses=list.length;
+    return list;
+  };
+  function startAccess(card){
+    if(currentAccess){
+      const {source,title,location}=currentAccess;
+      const outcome=runner.scoreArea.includes(source)?'stolen':
+        location!==corp.archives.cards && source.cardLocation===corp.archives.cards?'trashed':'accessed';
+      previousAccess={title,outcome};
+    }
+    currentAccess={source:card,title:card.title,location:card.cardLocation,
+      number:++accessNumber,total:accessNumber+Math.max(0,remainingAccesses-1)};
+  }
   const rulesPlayerCanLook = PlayerCanLook;
   PlayerCanLook = function (player, card) {
     return rulesPlayerCanLook(player, card) ||
@@ -101,7 +121,10 @@
   let firedSubroutines = new WeakMap(), encounteredIce = new WeakSet();
   const rulesAutomaticTriggers = AutomaticTriggers;
   AutomaticTriggers = function (name, cards, ...args) {
-    if (name === 'automaticOnRunBegins') { firedSubroutines = new WeakMap(); encounteredIce = new WeakSet();globalThis.NRPressurePolicy?.noteRun(cards[0],turn); }
+    if(name==='automaticOnAccess' && cards?.[0] && attackedServer)startAccess(cards[0]);
+    if (name === 'automaticOnRunBegins') {
+      currentAccess=previousAccess=null;remainingAccesses=accessNumber=0;
+      firedSubroutines = new WeakMap(); encounteredIce = new WeakSet();globalThis.NRPressurePolicy?.noteRun(cards[0],turn); }
     if (name === "automaticOnEncounter") for (const card of cards || []) { firedSubroutines.set(card, new Set()); encounteredIce.add(card); }
     return rulesAutomaticTriggers.call(this, name, cards, ...args);
   };
@@ -454,6 +477,8 @@
   function boot(options = {}) {
     if (config) throw Error("Create a fresh engine for a new game.");
     config = { side: "runner", seed: "local-table", ...options };
+    if(config.iceInstallVersion!==undefined&&config.iceInstallVersion!==1)throw Error('Unsupported ice installation version.');
+    globalThis.NRRunPositionVersion=config.iceInstallVersion;
     globalThis.NRAiPolicyVersion=config.aiPolicy||'native-v1';
     globalThis.NRPressurePolicy?.configure(config.aiPolicy);
     if(VANTAGE_RULES && !vantageRules(config.rulesVersion))throw Error('Create a fresh Gateway/Core runtime to restore an older rules profile.');
@@ -658,7 +683,7 @@
     const commands=enumerate();
     return !terminal && (!!activePlayer.AI || forcedPass(commands));
   }
-  async function advance(limit = 300, observe = null, summaryOnly = false, onDecision = null) {
+  async function advance(limit = 300, observe = null, summaryOnly = false, onDecision = null, onTeacherExample = null) {
     for (let i = 0; i < limit && !terminal; i++) {
       const commands = enumerate();
       if (terminal) break;
@@ -666,6 +691,16 @@
       // Auto-pass only forced non-interactive timing windows. Never hide card/access choices.
       const forced = forcedPass(commands);
       if (!ai && !forced) break;
+      let teacherView;
+      if (onTeacherExample && ai && !forced) {
+        const previousViewer = viewingPlayer;
+        try {
+          viewingPlayer = activePlayer;
+          teacherView = trainingObservation(true);
+        } finally {
+          viewingPlayer = previousViewer;
+        }
+      }
       let cmd =
         commands.length === 1
           ? commands[0]
@@ -680,6 +715,7 @@
       }
       if (!Number.isInteger(index) || !validOptions[index])
         throw Error("AI returned an invalid option");
+      if(teacherView)onTeacherExample(teacherView,{command:cmd,index});
       if(onDecision)onDecision({version,command:cmd,index,side:side(activePlayer)});
       const before = observe ? snapshot() : null;
       resolve(cmd, index);
@@ -827,7 +863,7 @@
     if (card?.setNumber === 30008 && ability === card.abilities[0]) return '−1 ice strength this encounter.';
     return plain(ability?.text);
   }
-  function costDTO(cmd, card = null, option = null) {
+  function costDTO(cmd, card = null, option = null, compact = false) {
     const action = ["Corp 2.2", "Runner 1.3"].includes(currentPhase.identifier);
     const cost = {};
     const selectedAbility = typeof option?.ability === 'number' ? card?.abilities?.[option.ability] : option?.ability;
@@ -877,18 +913,21 @@
     if(fullCoreRules()&&cmd==='rez'&&card?.optionalForfeitRezReduction)cost.note=`May forfeit 1 agenda to pay for ${card.optionalForfeitRezReduction} credits of this rez cost`;
     if (cmd === "trash" && ["Run Accessing","Core Access"].includes(currentPhase.identifier) && accessingCard && PlayerCanLook(viewingPlayer, accessingCard)) {
       cost.credits = TrashCost(accessingCard);
-      const pool = runner.creditPool;
+      if(!compact){const pool = runner.creditPool;
       const available = AvailableCredits(runner, "paying trash costs", accessingCard);
-      cost.note = available > pool ? `${pool} pool + ${available - pool} eligible run/card credits` : `${pool} credits available`;
+      cost.note = available > pool ? `${pool} pool + ${available - pool} eligible run/card credits` : `${pool} credits available`;}
     }
     if(vantageRules(config.rulesVersion)&&globalThis.NRVantagePlayClicks&&((cmd==='play'&&card)||(cmd==='continue'&&currentPhase.title?.startsWith('Playing ')&&currentPhase.context?.isCard))){const played=card||currentPhase.context;cost.clicks=NRVantagePlayClicks(played,cost.clicks??(CheckSubType(played,'Double')?2:1));}
     if(cmd==='steal'&&vantageRules(config.rulesVersion)&&globalThis.NRVantageStealCost)Object.assign(cost,NRVantageStealCost());
+    const guide=guidedPhases.get(currentPhase);
+    if(cmd==='install' && guide?.kind==='pantograph-install' && card)cost.credits=InstallCost(card,option?.host);
+    if(guide?.kind==='anoetic-choice' && option?.id===0)cost.credits=2;
+    if(action && cmd==='play' && [30020,30021].includes(card?.setNumber))cost.clicks=runner.clickTracker>1?2:1;
+    if(compact){const numeric={};for(const key of Object.keys(cost))if(typeof cost[key]==='number')numeric[key]=cost[key];return Object.keys(numeric).length?numeric:null;}
     const notes=[];
     if(vantageRules(config.rulesVersion)&&((cmd==='play'&&card?.setNumber===36011)||(cmd==='continue'&&currentPhase.title?.startsWith('Playing ')&&currentPhase.context?.setNumber===36011)))notes.push('Trash 1 installed resource as an additional cost');
-    const guide=guidedPhases.get(currentPhase);
     if(cmd==='install' && card?.setNumber===36013 && !runner.tags)notes.push('On install: take 1 tag if you are not already tagged');
     if (cmd==='install' && guide?.kind==='pantograph-install') {
-      if (card) cost.credits=InstallCost(card,option?.host);
       notes.push(card ? 'Pantograph: no click cost; pay the quoted install credits' : 'Keep the gained credit and skip the optional install');
     }
     if (guide?.kind==='anoetic-choice' && option?.id===0) {cost.credits=2;notes.push('Trash 2 HQ cards, then end the run');}
@@ -914,7 +953,6 @@
     if (action && cmd==='play' && card?.setNumber===30057)
       notes.push('Give the Runner 1 tag unless they pay 8 credits · Reality Plus may trigger on the first tag');
     if (action && cmd === 'play' && [30020,30021].includes(card?.setNumber)) {
-      cost.clicks=runner.clickTracker > 1 ? 2 : 1;
       notes.push((card.setNumber===30020 ? 'Gain 5 credits' : 'Draw 4 cards') +
         (runner.clickTracker > 1 ? ' · 1 action click + lose 1 remaining click' : ' · last click: no extra click lost'));
     }
@@ -939,13 +977,24 @@
     if(costs.every(c=>JSON.stringify(c)===JSON.stringify(costs[0])))return costs[0];
     return {...(costs.every(c=>c.clicks===costs[0].clicks)?{clicks:costs[0].clicks}:{}),note:'Cost shown when choosing a card'};
   }
-  function optionDTO(o, index, cmd) {
+  function optionVisibility(o){
     const context=phaseSourceCard();
     const searchChoice=o.card && viewingPlayer===activePlayer && o.card.player===viewingPlayer &&
       ((currentPhase.corePrivateView?.player===viewingPlayer && currentPhase.corePrivateView.cards.includes(o.card)) ||
        (context?.setNumber===30066 && viewingPlayer===corp && o.card.cardLocation===corp.RnD.cards && o.card.cardType!=='agenda') ||
        (context?.setNumber===30011 && viewingPlayer===runner && o.card.cardLocation===runner.stack && CheckSubType(o.card,'Icebreaker')));
     const visible=!!o.card && (searchChoice || PlayerCanLook(viewingPlayer,o.card));
+    return {searchChoice,visible};
+  }
+  function abilityKindDTO(o,visible){const out={};
+    const profile=visible && breakerProfile(o.card);
+    const selectedAbility=typeof o.ability==='number'?o.card?.abilities?.[o.ability]:o.ability;
+    if(profile && selectedAbility)out.abilityKind=o.card.abilities.indexOf(selectedAbility)===1?'boost':'break';
+    if(VANTAGE_RULES&&o.card?.setNumber===36004&&selectedAbility)out.abilityKind=o.card.abilities.indexOf(selectedAbility)===1?'ice-reduction':'break';
+    return out;
+  }
+  function optionDTO(o, index, cmd) {
+    const {searchChoice,visible}=optionVisibility(o);
     let text = plain(o.button || o.label || "");
     if(searchChoice)text=o.card.title;
     if (o.card && !visible)
@@ -1000,14 +1049,14 @@
       out.detail = abilityText(o.card, o.ability);
     else if (typeof o.ability === "number" && o.card)
       out.detail = abilityText(o.card, o.card.abilities?.[o.ability]);
-    const profile=visible && breakerProfile(o.card);
     const selectedAbility=typeof o.ability==='number'?o.card?.abilities?.[o.ability]:o.ability;
-    if(profile && selectedAbility)out.abilityKind=o.card.abilities.indexOf(selectedAbility)===1?'boost':'break';
-    if(VANTAGE_RULES&&o.card?.setNumber===36004&&selectedAbility)out.abilityKind=o.card.abilities.indexOf(selectedAbility)===1?'ice-reduction':'break';
+    Object.assign(out,abilityKindDTO(o,visible));
     if (cmd==='install' && ['Corp 2.2','Runner 1.3'].includes(currentPhase.identifier)) out.installQuote=true;
     if (fullPaidChoices() && o.card && isPriorityWindow()) {
       if (cmd==='rez') out.secondary = !(attackedServer &&
         (currentPhase.identifier==='Run 2.1' && o.card===attackedServer.ice[approachIce] ||
+         ['Run 2.1','Run 4.5'].includes(currentPhase.identifier) && approachIce<=0 &&
+           [30042,30050].includes(o.card.setNumber) && GetServer(o.card)===attackedServer ||
          currentPhase.identifier==='Run 4.5' && approachIce===0 && GetServer(o.card)===attackedServer && o.card.cardType==='upgrade'));
       if (cmd==='trigger' && o.card.setNumber===30053 && o.card.abilities?.includes(selectedAbility))
         out.secondary = !(attackedServer && currentPhase.identifier==='Run 4.5' && approachIce===0 &&
@@ -1109,10 +1158,22 @@
   // accepted choice, so restoration and full-control replays keep native timing.
   function assistanceDTO(commands) {
     if (!fullPaidChoices() || activePlayer.AI || terminal) return null;
-    if (commands.length===1 && commands[0]==='access' && phaseOptions.access.length===1 && currentPhase.identifier==='Run 5.2')
+    // The native engine still records each access. Only collapse indistinguishable
+    // HQ picks, or finish an already public Archives card with no other action.
+    if(currentPhase.identifier==='Run Accessing' && accessingCard?.cardLocation===corp.archives.cards &&
+        accessingCard.faceUp && commands.length===1 && commands[0]==='n' && phaseOptions.n.length===1)
+      return {kind:'single-access',command:'n',index:0};
+    if(commands.length===1 && commands[0]==='access' && phaseOptions.access.length &&
+        ['Run 5.2','Run Accessing'].includes(currentPhase.identifier) &&
+        phaseOptions.access.every(o=>o.card?.cardLocation===corp.archives.cards && o.card.faceUp))
+      return {kind:'archive-sequence',command:'access',index:0};
+    if (commands.length===1 && commands[0]==='access' && ['Run 5.2','Run Accessing'].includes(currentPhase.identifier) &&
+        (phaseOptions.access.length===1 || phaseOptions.access.length>1 && phaseOptions.access.every(o=>o.card?.cardLocation===corp.HQ.cards)))
       return {kind:'single-access',command:'access',index:0};
     if (commands.length===1 && commands[0]==='trigger' && phaseOptions.trigger.length===1) {
       const o=phaseOptions.trigger[0], callback=o.callbackName || currentPhase.triggerCallbackName;
+      if(o.card?.setNumber===30010 && callback==='responseOnRunEnds')
+        return {kind:'effect-targets',command:'trigger',index:0};
       const known={30028:'responseOnRunSuccessful',35079:'responseOnRez',35004:'responseOnInstall',30037:'responseOnCorpTurnBegins',30053:'responseOnRez',30055:'responseOnRez',30042:'responseOnApproachServer',30036:'responseOnScored'};
       const forcedEffect=o.card && known[o.card.setNumber] && known[o.card.setNumber]===callback;
       if(fullCoreRules()&&o.card?.setNumber===35002&&callback==='responseOnInstall')return {kind:'forced-effect',command:'trigger',index:0};
@@ -1134,7 +1195,9 @@
     const plainPass=phaseOptions.n?.length===1 && Object.keys(phaseOptions.n[0]).every(k=>k==='command');
     if (!plainPass || currentPhase.requireHumanInput || !isPriorityWindow()) return null;
     if (viewingPlayer===runner && CheckEncounter() && attackedServer.ice[approachIce]?.subroutines.every(s=>s.broken) &&
-      commands.every(c=>c==='n'||c==='trigger'&&phaseOptions[c].every(o=>breakerProfile(o.card))))
+      commands.every(c=>c==='n'||c==='trigger'&&phaseOptions[c].every(o=>breakerProfile(o.card)||
+        // Botulus and Leech can only affect the ice already cleared here.
+        [30004,30008].includes(o.card?.setNumber))))
       return {kind:'cleared-encounter',command:'n',index:0};
     // End turn remains explicit, and a useful rez/paid response always stops.
     if (!['Corp 2.2','Runner 1.3'].includes(currentPhase.identifier) && commands.every(c=>c==='n'||
@@ -1227,6 +1290,9 @@
           }
         : null,
       access: accessingCard ? cardDTO(accessingCard) : null,
+      ...(viewingPlayer===runner && attackedServer && accessingCard && currentAccess?.source===accessingCard &&
+          PlayerCanLook(runner,accessingCard) ? {accessProgress:{
+            number:currentAccess.number,total:currentAccess.total,previous:previousAccess}} : {}),
       ...(currentPhase.corePrivateView?.player===viewingPlayer ? {privateView:{label:currentPhase.corePrivateView.label,cards:currentPhase.corePrivateView.cards.map(card=>cardDTO(card,true))}} : {}),
       ...(viewedPhases.has(currentPhase) && PlayerCanLook(viewingPlayer,viewedPhases.get(currentPhase).card)
         ? {viewed:{kind:viewedPhases.get(currentPhase).kind,card:cardDTO(viewedPhases.get(currentPhase).card)}} : {}),
@@ -1257,6 +1323,36 @@
       diagnostics: diagnostics.slice(-5),
     };
   }
+  // Small actor-filtered schema for policy encoding. No seed, history, help,
+  // images, labels, descriptions, run tools or private engine references.
+  function trainingCard(c,force=false){
+    if(!c)return null;
+    const out={id:id(c),hidden:!(force||PlayerCanLook(viewingPlayer,c)),rezzed:!!c.rezzed,advancement:c.advancement||0};
+    if(c.hostedCards)out.hosted=c.hostedCards.map(card=>trainingCard(card));
+    if(!out.hidden){out.number=c.setNumber;out.type=c.cardType;out.strength=typeof c.strength==='number'?Strength(c):null;
+      out.advancementRequirement=c.cardType==='agenda'?AdvancementRequirement(c):null;
+      out.counters={virus:c.virus||0,credits:c.credits||0};
+      if(c.subroutines)out.subroutines=c.subroutines.map(sub=>({broken:!!sub.broken}));
+    }
+    return out;
+  }
+  function trainingOption(o,index,cmd){
+    const {searchChoice,visible}=optionVisibility(o),out={index,cost:costDTO(cmd,o.card,o,true),card:trainingCard(o.card,searchChoice),server:'server' in o?o.server?.serverName||'New remote':null,...abilityKindDTO(o,visible)};
+    if(cmd==='pay'&&Number.isFinite(o.amount))out.payment={amount:o.amount};
+    if(o.subroutine&&attackedServer&&approachIce>=0){const ice=attackedServer.ice[approachIce],n=typeof o.subroutine==='number'?o.subroutine:ice?.subroutines?.indexOf(o.subroutine);if(n>=0&&ice&&PlayerCanLook(viewingPlayer,ice))out.subroutine=n+1;}
+    if(o.cards?.some(c=>c===null))out.multi={max:o.cards.length,optional:phaseOptions[cmd].some(v=>v.button&&v.cards),button:!!o.button};
+    return out;
+  }
+  function trainingObservation(includeNativeChoices=false){
+    const commands=terminal?[]:enumerate();
+    if(!terminal&&viewingPlayer!==activePlayer)throw Error('Training observations require acting-player control.');
+    const player=p=>({identity:trainingCard(p.identityCard),credits:p.creditPool,clicks:p.clickTracker,points:AgendaPoints(p),maxHand:MaxHandSize(p),score:p.scoreArea.map(c=>trainingCard(c)),hand:(p===corp?p.HQ.cards:p.grip).map(c=>trainingCard(c)),deck:(p===corp?p.RnD.cards:p.stack).length,discard:(p===corp?p.archives.cards:p.heap).map(c=>trainingCard(c)),resolving:p.resolvingCards.map(c=>trainingCard(c))});
+    return {schemaVersion:1,version,turn,side:side(viewingPlayer),active:side(activePlayer),playerTurn:side(playerTurn),phase:{identifier:currentPhase.identifier},terminal:terminal?{winner:terminal.winner}:null,
+      corp:{...player(corp),badPublicity:corp.badPublicity,servers:[corp.HQ,corp.RnD,corp.archives,...corp.remoteServers].map(server=>({name:server.serverName,ice:server.ice.map(c=>trainingCard(c)),root:server.root.map(c=>trainingCard(c))}))},
+      runner:{...player(runner),tags:runner.tags,coreDamage:runner.coreDamage,temporaryCredits:runner.temporaryCredits,memory:MemoryUnits(),memoryUsed:InstalledMemoryCost(),rig:Object.fromEntries(Object.entries(runner.rig).map(([kind,cards])=>[kind,cards.map(c=>trainingCard(c))]))},
+      run:attackedServer?{server:attackedServer.serverName,ice:approachIce,encountering,movement,card:trainingCard(GetApproachEncounterIce())}:null,
+      decision:terminal||(activePlayer.AI&&!includeNativeChoices)?null:{version,commands:commands.map(command=>({command,options:phaseOptions[command].map((o,i)=>trainingOption(o,i,command))}))}};
+  }
   function summary(){return {terminal:terminal?{...terminal}:null,turn,steps,version,corp:{points:AgendaPoints(corp)},runner:{points:AgendaPoints(runner)},diagnostics:diagnostics.slice()};}
   globalThis.NR = {
     boot,
@@ -1264,6 +1360,7 @@
     needsAdvance,
     choose,
     snapshot,
+    trainingObservation,
     summary,
     aiAudit: () => globalThis.NRPressurePolicy?.audit(),
     presets,

@@ -1,17 +1,20 @@
+import {clubReview,nextChallenge} from './club.mjs';
+import {lessons,lessonStart,outcome,recordResult,progress,mastery,review} from './practice.mjs';
+import {iceRole} from './strategy.mjs';
 import {setupUrl,readGuideSetup} from './guide-flow.mjs';
 import {mountDeckBuilder} from './deck-builder.mjs';
 import {gatewayVariants} from './ready-made-decks.mjs';
 import {replayExport} from './replay-export.mjs';
 import {iceRezWarning} from './rez-warning.mjs';
 import { counterEntries, counterMarkup, counterLabel, clickMarkup, resourceChanges } from './counters.mjs';
-import { plural, displayText, phaseHeading, priorityLabel, receiptLabel, orderedCommands, restrictionText, continuationModel } from './presentation.mjs';
-import { activityModel, activityExplanation, damageExplanation } from './activity.mjs';
-import { opponentBeat } from './opponent.mjs';
+import { agendaEffect,accessLabel,plural, displayText, phaseHeading, priorityLabel, receiptLabel, orderedCommands, restrictionText, continuationModel } from './presentation.mjs';
+import { activityModel, activityExplanation, damageExplanation, matchEvent } from './activity.mjs';
+import { opponentBeat, playbackDelay, showOpponentBeat } from './opponent.mjs';
 import { virusStatus, virusMarkup } from './virus.mjs';
 import { helperContext } from './helper-context.mjs';
 import { mountHelper } from './helper.mjs';
 import { encounterTool, relatedCards, corpIceRezHint, corpAssetRezHint } from './encounter.mjs';
-import {breakerPlan,breakerFundingQuote,approvedPaymentChoice,secondaryAbility,cancellationLabel,assistedChoice,quotedInstallFinish,paidAbilityFinish} from './interaction.mjs';
+import {virusBreakQuote,virusBreakTarget,breakerPlan,breakerFundingQuote,approvedPaymentChoice,secondaryAbility,cancellationLabel,assistedChoice,quotedInstallFinish,paidAbilityFinish} from './interaction.mjs';
 import {responseLabel} from './presentation.mjs';
 import { runDrawerModel } from './run-drawer.mjs';
 import {optionLabel,installationGroups,clickBreakBatch,clickBreakPlan,deckHealth,rulesTextHTML} from './playtest-polish.mjs';
@@ -55,7 +58,11 @@ const esc = (s) =>
 const DATA = await fetch("/assets/card-data.json").then((r) => r.json());
 // The builder includes full rules text even while remaining art is being imported.
 for(const [id,card] of Object.entries(globalThis.NRCardCatalog.cards))if(!DATA[id])DATA[id]={...card,printingId:id,artist:card.illustrator||'See source card',image:`/assets/cards-display/${id}-743.webp`};
-const deckBuilder=mountDeckBuilder({pool:activePool,bundled:globalThis.NR_VANTAGE_PREVIEW?vantageDecks:globalThis.NR_CORE_PREVIEW?globalThis.NRCoreDecks.catalog:[...DECKS.catalog,...gatewayVariants],onSelect(deck){selectedDeckIds[deck.side]=deck.id;renderCharacterPicker();},onChange(){renderCharacterPicker();}});
+const deckBuilder=mountDeckBuilder({pool:activePool,bundled:globalThis.NR_VANTAGE_PREVIEW?vantageDecks:globalThis.NR_CORE_PREVIEW?globalThis.NRCoreDecks.catalog:[...DECKS.catalog,...gatewayVariants],onSelect(deck,asPlayer=false){
+  selectedDeckIds[deck.side]=deck.id;
+  if(asPlayer&&deck.side!==role)document.querySelector('[data-side="'+deck.side+'"]').click();
+  else renderCharacterPicker();
+},onFace:faceDeck,onChange(){renderCharacterPicker();}});
 function resolveDecks(ids,documents=null){
  if(ids!==undefined&&(!ids||typeof ids!=='object'||Array.isArray(ids)))throw Error('Invalid character selection.');
  if(ids===undefined&&!documents&&!globalThis.NR_CORE_PREVIEW)return DECKS.resolve();
@@ -90,7 +97,25 @@ let pendingActionLabel = null;
 let activityView = 'opponent';
 let opponentQueue = [], opponentArchive = [], opponentCurrent = null;
 let opponentTimer, opponentFinal = null, opponentPaused = false, opponentSkipped = false, opponentReplaying = false;
-const OPPONENT_PACE = 1400;
+let playbackSpeed='normal', eventTimer, pendingVirusBreak=null;
+const speedControl=$('#playback-speed');
+try {
+  const saved=localStorage.getItem('netrunner-playback-speed');
+  if(['quick','decisions'].includes(saved))playbackSpeed=saved;
+} catch {}
+speedControl.value=playbackSpeed;
+speedControl.onchange=()=>{
+  playbackSpeed=speedControl.value;
+  try{localStorage.setItem('netrunner-playback-speed',playbackSpeed)}catch{}
+  if(playbackSpeed==='decisions'&&!opponentReplaying&&!opponentPaused&&opponentCurrent){
+    opponentQueue=opponentQueue.filter(beat=>showOpponentBeat(playbackSpeed,beat,teachingPauses));
+    nextOpponentBeat();
+  }
+};
+function scheduleOpponentBeat(){
+  const delay=playbackDelay(opponentReplaying?'normal':playbackSpeed,opponentCurrent);
+  opponentTimer=setTimeout(nextOpponentBeat,delay);
+}
 let gameHelper, inspectedCard = null;
 let replayRecovery = null;
 let activePlan=null,abilityOrigin=null,cancelReturnFocus=false,manualExpanded=false,lastReceipt=null,pendingReceipt=null,skipPreferenceVersion=null;
@@ -106,7 +131,12 @@ function stopOpponentPlayback(clearArchive = false) {
   clearTimeout(opponentTimer); opponentTimer = null;
   opponentQueue = []; opponentCurrent = null; opponentFinal = null;
   opponentPaused = false; opponentSkipped = false; opponentReplaying = false;
-  if (clearArchive) opponentArchive = [];
+  if (clearArchive) {
+    opponentArchive=[];
+    pendingVirusBreak=null;
+    clearTimeout(eventTimer);
+    $('#match-event').hidden=true;
+  }
   $('#opponent-playback').hidden = true;
   $('#game').classList.remove('watching-opponent');
   document.querySelectorAll('.opponent-target').forEach(el => el.classList.remove('opponent-target'));
@@ -146,14 +176,19 @@ function nextOpponentBeat() {
   pendingActionLabel = beat.caption;
   render();
   $('.decision-rail').scrollTop = 0;
-  if (!opponentPaused) opponentTimer = setTimeout(nextOpponentBeat, OPPONENT_PACE);
+  if (!opponentPaused) scheduleOpponentBeat();
 }
 function queueOpponentBeat(before, after) {
   const beat = opponentBeat(before, after);
   if (!beat) return;
   if (activePlan) {activePlan.paused=true;activePlan.reason='The Corp responded. Review the current quote before continuing.';}
   if (opponentArchive.at(-1)?.turn !== beat.turn) opponentArchive = [];
+  // An unaffordable pass has already resolved. Keep it in replay without
+  // demanding a second confirmation unless the player requested teaching stops.
+  if(beat.requiresRezReview&&!teachingPauses&&!holdPriority)beat.requiresRezReview=false;
   opponentArchive.push(beat);
+  pendingVirusBreak=null;
+  if(!showOpponentBeat(playbackSpeed,beat,teachingPauses))return;
   if (opponentSkipped && !beat.requiresRezReview) return;
   if(beat.requiresRezReview)opponentSkipped=false;
   opponentQueue.push(beat);
@@ -205,6 +240,7 @@ function resumeSummary(saved) {
   } catch { return 'Saved game · import or resume to check compatibility'; }
 }
 function save() {
+  if(session.practice)return;
   try {
     localStorage.setItem(SAVE, JSON.stringify(session));
   } catch {
@@ -215,6 +251,7 @@ function save() {
 }
 function validateReplay(data) {
   const engines=[ENGINE,...Object.values(globalThis.NRCoreDecks?.engines||{}),...Object.values(globalThis.NRVantagePreview?.engines||{})].filter(Boolean);
+  engines.push(...engines.map(engine=>engine+'-ice1'));
   if (
     !engines.includes(data?.engine) ||
     !["runner", "corp"].includes(data.config?.side) ||
@@ -226,7 +263,7 @@ function validateReplay(data) {
     throw Error(
       "This replay is not compatible with this version of Local Table.",
     );
-  const expectedEngine=data.config.cardPool==='vantage-preview-v1'?globalThis.NRVantagePreview?.engines[data.config.rulesVersion]:data.config.cardPool==='core-v1'?globalThis.NRCoreDecks?.engines[data.config.rulesVersion]:ENGINE;
+  const expectedEngine=(data.config.cardPool==='vantage-preview-v1'?globalThis.NRVantagePreview?.engines[data.config.rulesVersion]:data.config.cardPool==='core-v1'?globalThis.NRCoreDecks?.engines[data.config.rulesVersion]:ENGINE)+(data.config.iceInstallVersion===1?'-ice1':'');
   if(data.engine!==expectedEngine)throw Error('Replay engine and card pool do not match.');
   for (const c of data.choices)
     if (
@@ -247,7 +284,8 @@ function validateReplay(data) {
 }
 function replayConfig(config) {
   const result={side:config.side,seed:config.seed};
-  if(config.aiPolicy!==undefined){if(!['native-v1','pressure-v1'].includes(config.aiPolicy))throw Error('Unsupported AI policy.');result.aiPolicy=config.aiPolicy;}
+  if(config.iceInstallVersion!==undefined){if(config.iceInstallVersion!==1)throw Error('Unsupported ice installation version.');result.iceInstallVersion=1;}
+  if(config.aiPolicy!==undefined){if(!['native-v1','pressure-v1','pressure-v2'].includes(config.aiPolicy))throw Error('Unsupported AI policy.');result.aiPolicy=config.aiPolicy;}
   if(config.cardPool!==undefined){
     if(!['core-v1','vantage-preview-v1'].includes(config.cardPool))throw Error('Unsupported card pool.');
     if(config.cardPool==='vantage-preview-v1'){
@@ -315,7 +353,7 @@ function deltaHTML(p, key) {
   const diff = directDiff || paid?.delta || 0;
   return diff ? `<span class="resource-delta ${diff > 0 ? "gain" : "spent"}" aria-label="${key} changed by ${diff}">${diff > 0 ? "+" : ""}${diff}</span>` : "";
 }
-function start(config, replay = [], conceded = false) {
+function start(config, replay = [], conceded = false, options = {}) {
   replayRecovery = null;
   gameHelper?.newGame(`${config.side}:${config.seed}:${JSON.stringify(config.deckIds || {})}`);
   stopOpponentPlayback(true);
@@ -324,11 +362,16 @@ function start(config, replay = [], conceded = false) {
   clearTimeout(presentationTimer);
   hideHover();
   session = {
-    engine: config.cardPool==='vantage-preview-v1'?globalThis.NRVantagePreview.engines[config.rulesVersion]:config.cardPool==='core-v1'?globalThis.NRCoreDecks.engines[config.rulesVersion]:ENGINE,
+    engine: (config.cardPool==='vantage-preview-v1'?globalThis.NRVantagePreview.engines[config.rulesVersion]:config.cardPool==='core-v1'?globalThis.NRCoreDecks.engines[config.rulesVersion]:ENGINE)+(config.iceInstallVersion===1?'-ice1':''),
     config,
     choices: structuredClone(replay),
+    imported:options.imported,
+    checkpoints:options.checkpoints || [],
     conceded,
   };
+  // Keep the branch and its original game out of exports and worker messages.
+  Object.defineProperty(session,"practice",{value:options.practice});
+  Object.defineProperty(session,"bulkArchives",{value:false,writable:true});
   pending = false;
   focusIntent = document.activeElement?.matches(":focus-visible") ? {} : null;
   previousState = null;
@@ -358,7 +401,10 @@ function start(config, replay = [], conceded = false) {
       clearTimeout(presentationTimer);
       busy = false;
       if (pending) {
-        if (!data.accepted) session.choices.pop();
+        if (!data.accepted) {
+          session.choices.pop();
+          session.checkpoints=session.checkpoints.filter(c=>c.index<session.choices.length);
+        }
         pending = false;
         save();
       }
@@ -383,10 +429,15 @@ function start(config, replay = [], conceded = false) {
       save();
       const changes = resourceChanges(state, data.state);
       accountPlanSpending(data.state);
+      // The last click may transfer priority directly to the Corp. Retire
+      // the selective plan before a response can move or replace the ice.
+      const finishedStops=activePlan?.stopsOnly&&data.state.run?.card?.id===activePlan.iceId&&
+        activePlan.targets.every(n=>data.state.run.card.subroutines[n-1]?.broken);
       if(pendingReceipt){lastReceipt={...pendingReceipt,changes,detail:pendingReceipt.cancel ?
         'Selection cancelled. Earlier committed payments and effects remain; no target effect was confirmed by this cancellation.' :
         changes.length ? 'Confirmed choice · resource changes shown below.' :
         data.state.phase?.guide?.kind==='credit-payment' ? 'Payment is in progress. The ability resolves after its full cost is paid.' : 'Choice confirmed. Follow the current decision for any remaining target or effect.'};pendingReceipt=null;renderActionReceipt();}
+      if(finishedStops){completeBreakerPlan(data.state);renderActionReceipt();}
       if (changes.length) {
         const turnRefresh = changes.every(change => change.key === 'clicks' && change.delta > 0);
         actionResourceChange = {turn:data.state.turn, changes, label:turnRefresh ? 'Turn begins' : pendingActionLabel, automatic:turnRefresh};
@@ -402,6 +453,10 @@ function start(config, replay = [], conceded = false) {
         previousState = state;
         state = data.state;
         accountPlanSpending(state);
+        if(state.assistance?.kind!=='archive-sequence')session.bulkArchives=false;
+        if(session.practice?.lesson&&!session.practice.result)
+          session.practice.result=outcome(session.practice.lesson,state);
+        if(state.terminal||session.practice?.result)recordResult(session,state);
         if(automaticReceiptBefore && lastReceipt){
           lastReceipt={...lastReceipt,changes:state.turn===automaticReceiptBefore.turn?resourceChanges(automaticReceiptBefore,state):lastReceipt.changes,detail:'Automatically resolved. Resource changes and the full effect remain in Activity.'};
           automaticReceiptBefore=null;
@@ -419,7 +474,7 @@ function start(config, replay = [], conceded = false) {
         if(cancelReturnFocus){focusIntent={...abilityOrigin,force:true};cancelReturnFocus=false;manualExpanded=true;}
         const plan=activePlan;
         const step=plan&&currentPlanModel();
-        if(step?.status==='complete'){completeBreakerPlan();renderActionReceipt();}
+        if(step?.status==='complete'){completeBreakerPlan();renderActionReceipt();renderDecisions();}
         const planned=activePlan && nextPlannedChoice(step);
         if(activePlan?.paused)renderDecisions();
         const finish=paidAbilityFinish(state);
@@ -428,8 +483,10 @@ function start(config, replay = [], conceded = false) {
           installTransaction={cardId:card.id,title:card.title,number:card.number,replace:true};
         }
         const install=quotedInstallFinish(state,installTransaction);
-        const assisted=state.version!==skipPreferenceVersion && !activePlan && assistedChoice(state,{skipBoostWindows,streamline:streamlineTiming,hold:holdPriority});
-        const automatic=planned || finish || install || assisted;
+        const assisted=state.version!==skipPreferenceVersion && !activePlan && assistedChoice(state,{skipBoostWindows,streamline:streamlineTiming,hold:holdPriority,archives:session.bulkArchives});
+        const target=streamlineTiming&&!holdPriority&&virusBreakTarget(state,pendingVirusBreak);
+        pendingVirusBreak=null;
+        const automatic=planned || finish || install || target || assisted;
         if(installTransaction && !state.installation && state.phase.guide?.kind!=='credit-payment' &&
           (cardsById.get(installTransaction.cardId)?.installed || state[state.side].hand.some(c=>c.id===installTransaction.cardId) || state.terminal))installTransaction=null;
         if(!automatic)renderInstallation();
@@ -437,7 +494,8 @@ function start(config, replay = [], conceded = false) {
           const v=state.version;
           const perform=()=>{
             if(worker!==runWorker || $('#game').hidden || busy || state.version!==v || planned&&activePlan!==plan)return;
-            if(assisted&&!assistedChoice(state,{skipBoostWindows,streamline:streamlineTiming,hold:holdPriority}))return;
+            if(target&&(holdPriority||!streamlineTiming))return;
+            if(assisted&&!assistedChoice(state,{skipBoostWindows,streamline:streamlineTiming,hold:holdPriority,archives:session.bulkArchives}))return;
             if(document.querySelector('dialog[open]')){deferredAutomatic=perform;return;}
             deferredAutomatic=null;
             choose(automatic.command,automatic.index,undefined,false,true);
@@ -486,10 +544,11 @@ let pendingRezPass = null;
 function showRezPassWarning(warning) {
   closeDialogs();
   pendingRezPass = warning;
-  $('#rez-warning-title').textContent = `Let the Runner pass ${warning.card.title}?`;
+  $('#rez-warning-kicker').textContent=warning.upgrade?'BEFORE SERVER APPROACH':'WARNING · INACTIVE ICE DOES NOT STOP A RUN';
+  $('#rez-warning-title').textContent = warning.upgrade?'Pass without '+warning.card.title+'?':`Let the Runner pass ${warning.card.title}?`;
   $('#rez-warning-detail').textContent = warning.detail;
   $('#rez-warning-availability').textContent = warning.availability;
-  $('#rez-warning-confirm').textContent = `Do not rez · let the Runner pass ${warning.card.title}`;
+  $('#rez-warning-confirm').textContent = warning.upgrade?'Pass without rezzing':`Do not rez · let the Runner pass ${warning.card.title}`;
   const rezButton=$('#rez-warning-rez');
   rezButton.hidden=!warning.rez;
   rezButton.textContent=`Rez ${warning.card.title}${warning.rez?.cost!==undefined?' · '+plural(warning.rez.cost,'credit'):''}`;
@@ -511,7 +570,7 @@ function choose(command, index, cards, cancel = false, automatic = false, rezApp
   if (new URLSearchParams(location.search).get("reference") === "example") { toast("Recorded position. Use the example controls, or Play live to start a game."); return; }
   if (busy || !state?.decision) return;
   const warning=iceRezWarning(state);
-  if(!cancel && warning && command===warning.command && index===warning.index &&
+  if(!cancel && warning?.confirm && command===warning.command && index===warning.index &&
       !(rezApproval && rezApproval.version===state.version && rezApproval.card.id===warning.card.id)) {
     if(!automatic)showRezPassWarning(warning);
     return;
@@ -537,6 +596,12 @@ function choose(command, index, cards, cancel = false, automatic = false, rezApp
   if(!['trigger','continue','pay'].includes(command)&&!cancel)abilityOrigin=null;
   if(actionOption?.card && command==='trigger')abilityOrigin={command,source:actionOption.card.id,kind:actionOption.abilityKind};
   if(cancel&&abilityOrigin)cancelReturnFocus=true;else rememberActionFocus();
+  if(!automatic&&!cancel&&state.turn&&command!=='pay'&&command!=='access'&&
+      (command!=='n'||state.decision.commands.length>1)){
+    session.checkpoints.push({index:session.choices.length,turn:Math.ceil(state.turn/2),command,
+      ...(warning?.rez?{defense:warning.card.title}:{}),
+      label:warning&&command==='n'?warning.label:pendingActionLabel});
+  }
   session.choices.push(choice);
   pending = true;
   actionResourceChange = null; actionPresentedAt = 0;
@@ -624,7 +689,19 @@ function singleActionLabel(command) {
     !["Continue", command.command].includes(option.label)
     ? optionLabel(option,state) : command.label;
 }
+function showMatchEvent(){
+  const event=matchEvent(previousState,state);
+  if(!event)return;
+  const panel=$('#match-event');
+  panel.className=event.kind;
+  panel.innerHTML=`<strong>${esc(event.title)}</strong><span>${esc(event.detail)}</span>`;
+  panel.hidden=false;
+  clearTimeout(eventTimer);
+  eventTimer=setTimeout(()=>{panel.hidden=true},2600);
+}
 function render() {
+  renderPractice();
+  showMatchEvent();
   rememberActionFocus();
   renderResourceFeedback();renderActionReceipt();
   previousCards = cardsById;
@@ -704,6 +781,11 @@ function render() {
   if (!busy && previousState && (previousState.phase.title !== state.phase.title || previousState.phase.identifier !== state.phase.identifier || previousState.access?.id !== state.access?.id)) {
     $('.decision-rail').scrollTop = 0;
     $('#decision-actions').scrollTop = 0;
+  }
+  if(!busy && $('#inspect-dialog').open && inspectedCard){
+    const fresh=cardsById.get(inspectedCard.id);
+    if(fresh&&!fresh.hidden&&fresh.number===inspectedCard.number)inspect(fresh);
+    else if($('#inspect-pending'))$('#inspect-dialog').close();
   }
   requestAnimationFrame(updateScrollCues);
 }
@@ -804,7 +886,7 @@ function renderDecisions(resetScroll = false) {
   $('#hold-priority').closest('label').hidden=!!state.terminal;
   if (state.terminal) {
     $("#decisions").innerHTML =
-      `<div class="gameover"><span class="eyebrow">${state.terminal.winner.toUpperCase()} WINS</span><h2>${state.terminal.winner === state.side ? "Well played." : "Another run awaits."}</h2><p>${esc(state.terminal.reason)}</p>${state.terminal.damage ? `<p class="damage-result">${esc(damageExplanation(state.terminal.damage))}</p>` : ''}<button class="primary" data-rematch>Play again · same decks →</button><button class="secondary" data-lobby>Change decks</button></div>`;
+      `<div class="gameover"><span class="eyebrow">${state.terminal.winner.toUpperCase()} WINS</span><h2>${state.terminal.winner === state.side ? "Well played." : "Another run awaits."}</h2><p>${esc(state.terminal.reason)}</p>${state.terminal.damage ? `<p class="damage-result">${esc(damageExplanation(state.terminal.damage))}</p>` : ''}${postgameHTML()}<button class="secondary" data-lobby>Change decks</button></div>`;
     return;
   }
   if (busy) {
@@ -846,7 +928,10 @@ function renderDecisions(resetScroll = false) {
   if (group) {
     const multi = group.options.find((o) => o.multi)?.multi;
     const head = `${commands.length > 1 ? '<button class="action-back" data-back>← All actions</button>' : ""}${group.instruction ? `<p class="phase-hint">${esc(group.instruction)}</p>` : ""}`;
+    const bulk=state.assistance?.kind==='archive-sequence'&&streamlineTiming&&!holdPriority&&group.options.length>1
+      ? '<button class="action-button primary-action" data-all-archives>Access all in order · stop at decisions</button>':'';
     const options = group.options
+      .filter((o,i,list)=>group.command!=='access'||o.label!=='Random card from HQ'||i===list.findIndex(x=>x.label===o.label))
       .filter((o) => !multi || !o.multi?.button)
       .map(o => {
         const location = o.hostLabel || o.location;
@@ -855,8 +940,13 @@ function renderDecisions(resetScroll = false) {
         return (o.searchChoice || o.card && !o.card.hidden) ? `<div class="search-choice">${button}<button class="quiet" data-read-option="${o.index}" data-read-command="${esc(group.command)}" aria-label="Read ${esc(displayText(o.label))} before choosing">Read card</button>${o.installQuote?`<button class="quiet" data-install-options="${o.index}">Install options · replace / trash…</button>`:''}</div>` : button;
       })
       .join("");
+    const fullBreak=clickBreakBatch(state), stopBreak=clickBreakBatch(state,true);
+    const shortcuts=[
+      stopBreak && `<button class="action-button primary-action" data-click-break-stops>Break only “End the run” · ${plural(stopBreak.ceiling,'click')}</button>`,
+      fullBreak && `<button class="action-button primary-action" data-click-break-all>Break all remaining · ${plural(fullBreak.ceiling,'click')}</button>`
+    ].filter(Boolean).join('');
     $("#decisions").innerHTML =
-      head + (clickBreakBatch(state)?`<button class="action-button primary-action" data-click-break-all>Break all remaining · ${plural(clickBreakBatch(state).ceiling,'click')}</button><p class="phase-hint">Or choose one subroutine below. Queued breaks stop if the encounter or cost changes.</p>`:'') + (encounter && group.options.some(o=>o.subroutine) ? `<p class="target-instruction">${esc(state.phase.source || 'Ability')} → choose the subroutine below.${group.cancel ? ' Nothing spent yet; Cancel returns to your encounter options.' : ' Follow-up choices use the payment shown below.'}</p>` : '') +
+      head + bulk + shortcuts + (encounter && group.options.some(o=>o.subroutine) ? `<p class="target-instruction">${esc(state.phase.source || 'Ability')} → choose the subroutine below.${group.cancel ? ' Nothing spent yet; Cancel returns to your encounter options.' : ' Follow-up choices use the payment shown below.'}</p>` : '') +
       `<div class="actions">${options}</div>` +
       (multi
         ? `<p class="phase-hint" style="margin-top:14px">Select ${multi.optional ? "up to " : ""}${multi.max} cards · ${multiSelected.length} selected</p><button class="action-button primary-action" data-multi-confirm ${(multiSelected.length === 0 && !multi.optional) || (multiSelected.length !== multi.max && !multi.optional) ? "disabled" : ""}>Confirm selection</button>`
@@ -892,7 +982,7 @@ function renderInstallPicker(group,allowBack){
  const chosen=installCardSelection?.version===state.version&&groups.find(g=>g.card.id===installCardSelection.id);
  const head=allowBack?'<button class="action-back" data-back>← All actions</button>':'';
  if(!chosen){
-  $('#decisions').innerHTML=head+'<p class="target-instruction">Choose a card, then choose where to install it.</p><div class="actions">'+groups.map(g=>`<div class="search-choice"><button class="action-button" data-install-card="${esc(g.card.id)}"><span class="action-option"><img class="option-thumb" src="/assets/cards-display/${g.card.number}-300.webp" alt=""><span>${esc(g.card.title)}${g.copies.size>1?` <small>×${g.copies.size} copies</small>`:''}${g.options.filter(o=>o.card.id===g.card.id).length===1?`${costHTML(g.options[0].cost)}<span class="option-detail">Install → ${esc(displayText(g.options[0].hostLabel||g.options[0].server||g.options[0].label))}</span>`:`<span class="option-detail">${plural(g.options.filter(o=>o.card.id===g.card.id).length,'legal destination')}</span>`}</span></span></button><button class="quiet" data-read-option="${g.options[0].index}" data-read-command="install">Read card</button></div>`).join('')+'</div>'+(group.cancel?'<button class="quiet" data-cancel="install">Cancel installation</button>':'');
+  $('#decisions').innerHTML=head+'<p class="target-instruction">Choose a card, then choose where to install it.</p><div class="actions">'+groups.map(g=>`<div class="search-choice"><button class="action-button" data-install-card="${esc(g.card.id)}"><span class="action-option"><img class="option-thumb" src="/assets/cards-display/${g.card.number}-300.webp" alt=""><span>${esc(g.card.title)}${iceRole[g.card.number]?'<span class="option-detail">'+esc(iceRole[g.card.number])+'</span>':''}${g.copies.size>1?` <small>×${g.copies.size} copies</small>`:''}${g.options.filter(o=>o.card.id===g.card.id).length===1?`${costHTML(g.options[0].cost)}<span class="option-detail">Install → ${esc(displayText(g.options[0].hostLabel||g.options[0].server||g.options[0].label))}</span>`:`<span class="option-detail">${plural(g.options.filter(o=>o.card.id===g.card.id).length,'legal destination')}</span>`}</span></span></button><button class="quiet" data-read-option="${g.options[0].index}" data-read-command="install">Read card</button></div>`).join('')+'</div>'+(group.cancel?'<button class="quiet" data-cancel="install">Cancel installation</button>':'');
  }else{
   const options=chosen.options.filter(o=>o.card.id===chosen.card.id);
   $('#decisions').innerHTML=`<button class="action-back" data-install-card-back>← Choose another card</button><h3>Install ${esc(chosen.card.title)}</h3><p class="phase-hint">Choose a legal destination. The cost is shown for each destination.</p><div class="actions">${options.map(o=>`<div class="search-choice"><button class="action-button" data-command="install" data-option="${o.index}" data-related-cards="${esc(relatedCards(o).join(' '))}"><span>${esc(displayText(o.hostLabel||o.server||o.label))}${costHTML(o.cost)}${o.detail?`<span class="option-detail">${esc(displayText(o.detail))}</span>`:''}</span></button>${o.installQuote?`<button class="quiet" data-install-options="${o.index}">Replace / trash options…</button>`:''}</div>`).join('')}</div>${group.cancel?'<button class="quiet" data-cancel="install">Cancel installation</button>':''}`;
@@ -940,11 +1030,16 @@ function renderRunDrawer() {
   const payer = state[state.side];
   const runFunds = state.side === 'runner' && state.runner.temporaryCredits ? ` · ${state.runner.temporaryCredits} bad pub` : '';
   const hosted = state.side === 'runner' ? (state.runner.resolving || []).filter(c => !c.hidden && c.counters?.credits).reduce((sum,c) => sum+c.counters.credits,0) : 0;
-  $('#run-status').innerHTML = `<div class="run-destination"><strong>${esc(model.server)}</strong><span>${esc(model.stage)}</span></div><p class="run-budget">${payer.credits} pool${runFunds}${hosted ? ` · ${hosted} hosted` : ''} · ${plural(payer.clicks,'click')}<span>${esc(model.cardLabel)}</span></p>${(state.run.restrictions || []).map(r=>`<p class="run-status-restriction">${esc(restrictionText(r))}</p>`).join('')}`;
+  $('#run-status').innerHTML = `<div class="run-destination"><strong>${esc(model.server)}</strong><span>${esc(state.accessProgress?.total>1?accessLabel(state):model.stage)}</span></div><p class="run-budget">${payer.credits} pool${runFunds}${hosted ? ` · ${hosted} hosted` : ''} · ${plural(payer.clicks,'click')}<span>${esc(model.cardLabel)}</span></p>${(state.run.restrictions || []).map(r=>`<p class="run-status-restriction">${esc(restrictionText(r))}</p>`).join('')}`;
+  if(state.access&&!state.access.hidden){
+    const prev=state.accessProgress?.previous;
+    const effect=agendaEffect(state,state.access,DATA[state.access.number]?.agenda_points??0);
+    $('#run-status').insertAdjacentHTML('beforeend',`<div class="mobile-access">${prev?'Previous · '+esc(prev.title)+' · '+esc(prev.outcome)+'<br>':''}<strong>${esc(state.access.title)}</strong> ${esc(effect)}</div>`);
+  }
   $('#run-footer').innerHTML = `<div class="run-footer-controls">${model.controls.map(c => `<button class="action-button ${c.command==='jack'?'run-jack':model.stage==='Encounter'&&model.remaining>0?'run-pass-risk':'primary-action'}" data-command="${esc(c.command)}" data-option="${c.index}"><span>${esc(c.label)}${costHTML(c.cost)}<small>${esc(c.detail)}</small></span></button>`).join('')}${model.cancels.map(c=>`<button class="quiet" data-cancel="${esc(c.command)}">${esc(c.label)}</button>`).join('')}</div>${model.waiting ? `<p class="run-footer-note">${esc(model.waiting)}</p>` : ''}`;
   const warning=iceRezWarning(state);
   if(warning && !busy){
-    $('#run-status').insertAdjacentHTML('beforeend',`<section class="ice-rez-warning" role="alert"><strong>REZ ${esc(warning.card.title.toUpperCase())} TO ACTIVATE IT</strong><p>${esc(warning.detail)}</p><p>${esc(warning.availability)}</p></section>`);
+    $('#run-status').insertAdjacentHTML('beforeend',`<section class="ice-rez-warning" role="alert"><strong>${warning.rez?'REZ ':'INACTIVE · '}${esc(warning.card.title.toUpperCase())}</strong><p>${esc(warning.detail)}</p><p>${esc(warning.availability)}</p></section>`);
     $('#run-footer').querySelectorAll('[data-command="n"]').forEach(button=>{button.classList.remove('primary-action');button.classList.add('run-pass-risk');});
   }
   return model;
@@ -956,18 +1051,34 @@ function runContextHTML(model) {
   // viewer-authorized DTO rather than relying on a hidden/absent board copy.
   cardsById.set(c.id,c);
   const visible = !c.hidden;
-  const subtitle = visible ? [c.subTypes?.join(' · ') || c.type, c.strength !== null && c.strength !== undefined ? `STR ${c.strength}` : null].filter(Boolean).join(' · ') : 'Identity concealed';
-  return `<span class="run-context-label">${esc(model.contextLabel)}</span><button class="run-card-summary" ${visible?'':'disabled'} data-inspect-tool="${esc(c.id)}" data-related-cards="${esc(c.id)}" aria-label="Read ${esc(visible?c.title:'unrevealed card')}">${visible ? `<img src="/assets/cards-display/${c.number}-300.webp" alt="">` : '<span class="run-card-back" aria-hidden="true">?</span>'}<span><strong>${esc(visible?c.title:'Unrevealed card')}</strong><small>${esc(subtitle)}</small><span class="run-read-card">${visible?'Read full card ↗':'Card is unrevealed'}</span></span></button>${visible && !state.access && state.run?.iceOutcome!=='passed-unrezzed' && c.subroutines?.length ? `<h2 class="run-threat-heading">${model.remaining} unresolved <span>of ${c.subroutines.length}</span></h2><ol class="subroutines" aria-label="Ice subroutines">${c.subroutines.map((s,i)=>`<li data-subroutine-number="${i+1}" class="${s.broken?'broken':s.fired?'fired':''}"><span class="subroutine-number">${i+1}</span><span class="subroutine-copy">${esc(s.text)}<small>${s.broken?'✓ Broken':s.fired?'Fired':'Unbroken'}</small></span></li>`).join('')}</ol>` : ''}${state.run?.iceOutcome==='passed-unrezzed'?'<p class="run-context-note">Passed inactive ice · no subroutines resolved.</p>':''}${visible && state.access ? '<p class="run-context-note">Read the card for its full text. Access choices and costs are shown alongside.</p>' : ''}`;
+  const agenda=visible&&state.access&&c.type==='agenda';
+  const previous=state.accessProgress?.previous;
+  const result=previous?`<p class="access-result">Previous · ${esc(previous.title)} · ${esc(previous.outcome)}</p>`:'';
+  const effect=agendaEffect(state,c,DATA[c.number]?.agenda_points??0);
+  const subtitle = agenda ? 'Agenda · '+plural(DATA[c.number]?.agenda_points ?? 0,'point') : visible ? [c.subTypes?.join(' · ') || c.type, c.strength !== null && c.strength !== undefined ? `STR ${c.strength}` : null].filter(Boolean).join(' · ') : 'Identity concealed';
+  return `<span class="run-context-label">${esc(model.contextLabel)}</span>${result}<button class="run-card-summary${agenda?' agenda-reveal':''}" ${visible?'':'disabled'} data-inspect-tool="${esc(c.id)}" data-related-cards="${esc(c.id)}" aria-label="Read ${esc(visible?c.title:'unrevealed card')}">${visible ? `<img src="/assets/cards-display/${c.number}-300.webp" alt="">` : '<span class="run-card-back" aria-hidden="true">?</span>'}<span><strong>${esc(visible?c.title:'Unrevealed card')}</strong><small>${esc(subtitle)}</small><span class="run-read-card">${visible?'Read full card ↗':'Card is unrevealed'}</span></span></button>${visible && !state.access && state.run?.iceOutcome!=='passed-unrezzed' && c.subroutines?.length ? `<h2 class="run-threat-heading">${model.remaining} unresolved <span>of ${c.subroutines.length}</span></h2><ol class="subroutines" aria-label="Ice subroutines">${c.subroutines.map((s,i)=>`<li data-subroutine-number="${i+1}" class="${s.broken?'broken':s.fired?'fired':''}"><span class="subroutine-number">${i+1}</span><span class="subroutine-copy">${esc(s.text)}<small>${s.broken?'✓ Broken':s.fired?'Fired':'Unbroken'}</small></span></li>`).join('')}</ol>` : ''}${state.run?.iceOutcome==='passed-unrezzed'?'<p class="run-context-note">Passed inactive ice · no subroutines resolved.</p>':''}${visible && state.access ? '<p class="run-context-note">'+esc(effect||'Read the card for its full text. Access choices and costs are shown alongside.')+'</p>' : ''}`;
 }
 function abilityButton(group, option) {
-  return `<button class="action-button ability-action" data-source-id="${esc(option.card?.id || option.sourceId || '')}" data-ability-kind="${esc(option.abilityKind || '')}" data-command="${esc(group.command)}" data-option="${option.index}" data-related-cards="${esc(relatedCards(option).join(' '))}"><span>${esc((group.command==='rez'?'Rez ':'')+displayText(option.label))}${costHTML(option.cost)}</span><span aria-hidden="true">→</span></button>`;
+  const direct=group.command==='trigger'&&streamlineTiming&&!holdPriority&&virusBreakQuote(state,option);
+  if(direct)return `<button class="action-button ability-action primary-action" data-single-virus data-source-id="${esc(direct.source)}" data-command="trigger" data-option="${option.index}" data-related-cards="${esc(direct.source)} ${esc(direct.ice)}"><span>Break #${direct.subroutine} · ${esc(direct.text)}${costHTML(option.cost)}</span></button>`;
+  return `<button class="action-button ability-action" data-source-id="${esc(option.card?.id || option.sourceId || '')}" data-ability-kind="${esc(option.abilityKind || '')}" data-command="${esc(group.command)}" data-option="${option.index}" data-related-cards="${esc(relatedCards(option).join(' '))}"><span>${esc((group.command==='rez'?'Rez ':'')+displayText(option.label))}${costHTML(option.cost)}${group.command==='rez'&&iceRole[option.card?.number]?'<span class="option-detail">'+esc(iceRole[option.card.number])+'</span>':''}</span><span aria-hidden="true">→</span></button>`;
 }
 function rootAbilityHTML(group, encounter) {
   const options = group?.options || [];
   const tools = encounter ? state.run.tools || [] : [];
   if (!options.length && !tools.length && !encounter && !Object.values(state.runner.rig).flat().some(c=>c.availability)) return '';
   const consumed = new Set();
-  const rows = tools.map(tool => {
+  const available=[], support=[], inactive=[];
+  for(const tool of tools){
+    const model=encounterTool(tool);
+    if(!model)continue;
+    const usable=options.some(o=>o.card?.id===tool.card.id&&!secondaryAbility(o,state));
+    const full=tool.kind==='breaker'&&tool.enabled&&tool.matches&&tool.unbroken&&tool.availableCredits>=tool.boostTotal+tool.breakTotal;
+    if(full||usable&&tool.kind!=='strength-virus')available.push(tool);
+    else if(usable||model.tone==='setup')support.push(tool);
+    else inactive.push(tool);
+  }
+  const renderTool = tool => {
     const model = encounterTool(tool);
     if(tool.kind==='breaker'&&(!tool.enabled||!tool.matches||!tool.unbroken))return `<section class="encounter-tool unavailable compact-tool"><button class="tool-card" data-inspect-tool="${esc(tool.card.id)}" aria-label="Read ${esc(tool.card.title)}"><span><strong>${esc(tool.card.title)}</strong><small>${esc(!tool.matches?'Wrong ice type':model.status)}</small></span></button></section>`;
     if (!model) return '';
@@ -975,13 +1086,16 @@ function rootAbilityHTML(group, encounter) {
     const fundingText=funding?funding.sources.filter(s=>s.budget).map(s=>`${s.budget} ${s.label}`).join(' + '):tool.funding?.manualReason||'Choose credit sources for each payment.';
     const actions = options.filter(o=>o.card?.id === tool.card.id);
     actions.forEach(o=>consumed.add(o.index));
-    if(tool.kind==='breaker'&&(!tool.enabled||!tool.matches||!tool.unbroken))return `<section class="encounter-tool unavailable compact-tool"><button class="tool-card" data-inspect-tool="${esc(tool.card.id)}" aria-label="Read ${esc(tool.card.title)}"><span><strong>${esc(tool.card.title)}</strong><small>${esc(model.status)}</small></span></button></section>`;
-    return `<section class="encounter-tool ${model.tone}" data-related-cards="${esc(tool.card.id)}"><button class="tool-card" data-inspect-tool="${esc(tool.card.id)}" aria-label="Read ${esc(tool.card.title)}"><img src="/assets/cards-display/${tool.card.number}-300.webp" alt=""><span><strong>${esc(tool.card.title)}</strong><small>${esc(model.status)}</small></span></button>${tool.kind==='breaker'?`<details class="tool-cost-details"><summary>Ability costs</summary><p>${esc(model.detail)}</p></details>`:`<p>${esc(model.detail)}</p>`}${tool.kind==='breaker'?`<p id="tool-reason-${esc(tool.card.id)}" class="tool-availability">${tool.unbroken&&tool.matches ? tool.availableCredits<tool.boostTotal+tool.breakTotal?`Full break needs ${tool.boostTotal+tool.breakTotal} credits; ${tool.availableCredits} eligible credits available.`:'' : !tool.unbroken?'No unresolved subroutines remain. Legal paid abilities are in More abilities.':'Wrong ice type for this breaker.'}</p><button class="action-button primary-action" data-plan-review="${esc(tool.card.id)}" ${busy||!tool.enabled||!tool.matches||!tool.unbroken||tool.availableCredits<tool.boostTotal+tool.breakTotal?'disabled':''} aria-describedby="tool-reason-${esc(tool.card.id)} funding-${esc(tool.card.id)}">Break all · ${tool.boostTotal+tool.breakTotal} credits</button><p class="funding-quote" id="funding-${esc(tool.card.id)}">${funding?'Uses ':''}${esc(fundingText)}</p>${funding&&tool.funding.sources.length>1?`<details class="manual-funding"><summary>Choose sources yourself</summary><button class="action-button" data-plan-review="${esc(tool.card.id)}" data-manual-funding>Break all · pay each cost manually</button></details>`:''}`:''}${actions.filter(o=>!secondaryAbility(o,state)).map(o=>abilityButton(group,o)).join('')}</section>`;
-  }).join('');
+    return `<section class="encounter-tool ${model.tone}" data-related-cards="${esc(tool.card.id)}"><button class="tool-card" data-inspect-tool="${esc(tool.card.id)}" aria-label="Read ${esc(tool.card.title)}"><img src="/assets/cards-display/${tool.card.number}-300.webp" alt=""><span><strong>${esc(tool.card.title)}</strong><small>${esc(model.status)}</small></span></button>${tool.kind==='breaker'?`<details class="tool-cost-details"><summary>Ability costs</summary><p>${esc(model.detail)}</p></details>`:`<p>${esc(model.detail)}</p>`}${tool.kind==='breaker'?`<p id="tool-reason-${esc(tool.card.id)}" class="tool-availability">${tool.unbroken&&tool.matches ? tool.availableCredits<tool.boostTotal+tool.breakTotal?`Full break needs ${tool.boostTotal+tool.breakTotal} credits; ${tool.availableCredits} eligible credits available.`:'' : !tool.unbroken?'No unresolved subroutines remain. Legal paid abilities are in More abilities.':'Wrong ice type for this breaker.'}</p><button class="action-button primary-action" data-plan-review="${esc(tool.card.id)}" ${busy||!tool.enabled||!tool.matches||!tool.unbroken||tool.availableCredits<tool.boostTotal+tool.breakTotal?'disabled':''} aria-describedby="tool-reason-${esc(tool.card.id)} funding-${esc(tool.card.id)}">Break all · ${plural(tool.boostTotal+tool.breakTotal,'credit')}</button><p class="funding-quote" id="funding-${esc(tool.card.id)}">${funding?'Uses ':''}${esc(fundingText)}</p>${funding&&tool.funding.sources.length>1?`<details class="manual-funding"><summary>Choose sources yourself</summary><button class="action-button" data-plan-review="${esc(tool.card.id)}" data-manual-funding>Break all · pay each cost manually</button></details>`:''}`:''}${actions.filter(o=>!secondaryAbility(o,state)).map(o=>abilityButton(group,o)).join('')}</section>`;
+  };
+  const rows=available.map(renderTool).join('');
+  const setup=support.map(renderTool).join('');
+  const disabled=inactive.map(renderTool).join('');
   const other = options.filter(o=>!consumed.has(o.index));
   const bioroid = encounter && state.run.card?.subTypes?.includes('Bioroid');
+  const stops=encounter?state.run.card?.subroutines?.filter(s=>!s.broken&&!s.fired&&/^End the run\.?$/i.test(s.text)).length:0;
   const guidance = encounter ? `${!tools.some(t=>t.kind === 'breaker' && t.matches) ? '<p class="encounter-warning">No installed icebreaker matches this ice. Other abilities may still help.</p>' : ''}${bioroid ? `<p class="bioroid-tip">Bioroid: ${state.run.card.number===36028?'spend 2 clicks to break up to 2 subroutines':'spend 1 click to break 1 subroutine'}, regardless of type or strength.${!state.runner.clicks ? ' No clicks remain.' : ''}</p>` : ''}<p class="encounter-footnote">Unbroken subroutines fire in order when both players pass. Jacking out is available after the encounter.</p>` : '';
-  return `<section class="encounter-options" aria-label="${encounter ? 'Encounter options' : 'Card abilities'}"><h2>${encounter ? 'Your encounter options' : 'Card abilities'}</h2>${rows}${!encounter&&state.side==='runner'?Object.values(state.runner.rig).flat().filter(c=>c.availability&&!options.some(o=>o.card?.id===c.id)).map(c=>`<section class="unavailable-ability"><button class="quiet" data-inspect-tool="${esc(c.id)}">${esc(c.title)} · Read card</button><p>${esc(c.availability)}</p><button disabled aria-describedby="unavailable-${esc(c.id)}">Use ability</button><span id="unavailable-${esc(c.id)}" class="sr-only">${esc(c.availability)}</span></section>`).join(''):''}${other.filter(o=>!secondaryAbility(o,state)).map(o=>abilityButton(group,o)).join('')}${options.some(o=>secondaryAbility(o,state))?`<details class="more-abilities" ${manualExpanded?'open':''}><summary>Other paid abilities · all legal choices</summary><p>These abilities remain legal. Read their cards and check the cost before using them.</p>${options.filter(o=>secondaryAbility(o,state)).map(o=>abilityButton(group,o)).join('')}</details>`:''}${guidance ? `<details class="run-guidance"><summary>Encounter guidance</summary>${guidance}</details>` : ''}</section>`;
+  return `<section class="encounter-options" aria-label="${encounter ? 'Encounter options' : 'Card abilities'}"><h2>${encounter ? 'Your encounter options' : 'Card abilities'}</h2>${stops?`<p class="run-risk">${stops===1?'1 subroutine ends':stops+' subroutines end'} the run if unbroken.</p>`:''}${rows}${!encounter&&state.side==='runner'?Object.values(state.runner.rig).flat().filter(c=>c.availability&&!options.some(o=>o.card?.id===c.id)).map(c=>`<section class="unavailable-ability"><button class="quiet" data-inspect-tool="${esc(c.id)}">${esc(c.title)} · Read card</button><p>${esc(c.availability)}</p><button disabled aria-describedby="unavailable-${esc(c.id)}">Use ability</button><span id="unavailable-${esc(c.id)}" class="sr-only">${esc(c.availability)}</span></section>`).join(''):''}${other.filter(o=>!secondaryAbility(o,state)).map(o=>abilityButton(group,o)).join('')}${options.some(o=>secondaryAbility(o,state))?`<details class="more-abilities" ${manualExpanded?'open':''}><summary>Other paid abilities · all legal choices</summary><p>These abilities remain legal. Read their cards and check the cost before using them.</p>${options.filter(o=>secondaryAbility(o,state)).map(o=>abilityButton(group,o)).join('')}</details>`:''}${setup}${disabled?`<details class="run-guidance"><summary>Unavailable programs (${inactive.length})</summary>${disabled}</details>`:''}${guidance ? `<details class="run-guidance"><summary>Encounter guidance</summary>${guidance}</details>` : ''}</section>`;
 }
 function toggleMulti(group, option) {
   const id = option.card?.id;
@@ -1042,7 +1156,7 @@ function inspect(card) {
             .map(([k, v]) => counterLabel(k, v))
             .join(" · ")}</p></div>`
         : ""
-    }<p class="card-text">${rulesTextHTML(d.stripped_text || d.text)}</p>${d.flavor ? `<p class="card-flavor">${esc(d.flavor.replace(/<[^>]*>/g, ""))}</p>` : ""}<p class="artist">Art by ${esc(d.artist || d.illustrator)} · ${esc(({'sg':'System Gateway','elev':'Elevation','vp':'Vantage Point'}[d.pack_code]||d.pack_code||'Unknown set'))} #${d.position}</p>${card.hosted?.length ? `<h3>Hosted cards</h3><div>${card.hosted.map((c) => cardHTML(c)).join("")}</div>` : ""}<div class="inspect-actions">${actions.map((a) => `<button class="action-button primary-action" data-inspect-command="${esc(a.command)}" data-option="${a.index}"><span class="inspect-action-copy"><strong>${esc(a.group.label)}${a.option.server ? ` → ${esc(displayText(a.option.server))}` : a.option.hostLabel ? ` → ${esc(displayText(a.option.hostLabel))}` : ""}</strong>${costHTML(a.option.cost || a.group.cost)}${a.option.detail ? `<span class="option-detail">${esc(a.option.detail)}</span>` : ""}</span><span aria-hidden="true">→</span></button>`).join("")}</div></div></div>`;
+    }${iceRole[card.number]?'<p class="strategy-line">'+esc(iceRole[card.number])+'</p>':''}<p class="card-text">${rulesTextHTML(d.stripped_text || d.text)}</p>${d.flavor ? `<p class="card-flavor">${esc(d.flavor.replace(/<[^>]*>/g, ""))}</p>` : ""}<p class="artist">Art by ${esc(d.artist || d.illustrator)} · ${esc(({'sg':'System Gateway','elev':'Elevation','vp':'Vantage Point'}[d.pack_code]||d.pack_code||'Unknown set'))} #${d.position}</p>${card.hosted?.length ? `<h3>Hosted cards</h3><div>${card.hosted.map((c) => cardHTML(c)).join("")}</div>` : ""}<div class="inspect-actions">${actions.map((a) => `<button class="action-button primary-action" data-inspect-command="${esc(a.command)}" data-option="${a.index}"><span class="inspect-action-copy"><strong>${esc(a.group.label)}${a.option.server ? ` → ${esc(displayText(a.option.server))}` : a.option.hostLabel ? ` → ${esc(displayText(a.option.hostLabel))}` : ""}</strong>${costHTML(a.option.cost || a.group.cost)}${a.option.detail ? `<span class="option-detail">${esc(a.option.detail)}</span>` : ""}</span><span aria-hidden="true">→</span></button>`).join("")}</div></div></div>`;
   const virus = virusStatus(card);
   const rezHint=corpIceRezHint(card,state);
   if(rezHint){
@@ -1078,7 +1192,9 @@ function inspect(card) {
   }
   $('#inspect-content .inspect-copy').insertAdjacentHTML('beforeend','<button class="quiet ask-about-card" data-ask-inspected>Ask helper about this card →</button>');
   $("#inspect-dialog").setAttribute("aria-label", d.title + " card details");
-  $("#inspect-dialog").showModal();
+  if(busy)$('#inspect-content .inspect-actions').insertAdjacentHTML('beforebegin',
+    '<p class="target-instruction" id="inspect-pending" role="status">Resolving actions. Available choices will update here when you have priority.</p>');
+  if(!$("#inspect-dialog").open)$("#inspect-dialog").showModal();
 }
 function renderInstallation() {
   const installation=state?.installation;
@@ -1128,10 +1244,10 @@ function accountPlanSpending(next) {
     if(source)source.used+=Number(match[1]);
   }
 }
-function completeBreakerPlan() {
+function completeBreakerPlan(result=state) {
   const plan=activePlan;
-  lastReceipt={label:`${plan.cardName} · All subroutines broken`,changes:resourceChanges(plan.before,state).filter(c=>c.side==='runner'&&['credits','temporaryCredits','clicks'].includes(c.key)),
-    detail:`Spent ${plan.kind==='click-break'?plural(plan.initialClicks-state.runner.clicks,'click'):plural(plan.totalSpent,'credit')} during this break. Continue the run or jack out at the next movement window.`};
+  lastReceipt={label:`${plan.cardName} · ${plan.stopsOnly?'End the run subroutines broken':'All subroutines broken'}`,changes:resourceChanges(plan.before,result).filter(c=>c.side==='runner'&&['credits','temporaryCredits','clicks'].includes(c.key)),
+    detail:`Spent ${plan.kind==='click-break'?plural(plan.initialClicks-result.runner.clicks,'click'):plural(plan.totalSpent,'credit')} during this break. ${plan.stopsOnly?'Other subroutines can still fire.':'Continue the run or jack out at the next movement window.'}`};
   activePlan=null;
 }
 function showHover(el) {
@@ -1183,15 +1299,85 @@ function lobby() {
   $('#resume-help').hidden = !saved;
   $("#session-label").textContent = globalThis.NR_VANTAGE_PREVIEW?"VANTAGE POINT (PREVIEW)":globalThis.NR_CORE_PREVIEW?"SYSTEM GATEWAY + ELEVATION (PREVIEW)":"SYSTEM GATEWAY";
 }
+function openPractice(){
+  const data=progress();
+  $('#lesson-list').innerHTML=['runner','corp'].map(side=>
+    '<section><h3>'+ (side==='runner'?'Runner':'Corporation')+'</h3>'+
+    lessons.filter(l=>l.position.config.side===side).map(l=>
+      `<button class="action-button" data-lesson="${l.id}"><strong>${data.lessons.includes(l.id)?'✓ ':''}${l.title}</strong><span>${l.goal}</span></button>`).join('')+'</section>').join('');
+  $('#practice-dialog').showModal();
+}
+function launchLesson(id){
+  const lesson=lessons.find(l=>l.id===id);
+  if(!lesson)return;
+  closeDialogs();
+  const {config,choices}=lessonStart(lesson);
+  start(config,choices,false,{practice:{lesson,at:choices.length}});
+}
+function retryDecision(index){
+  if(!state.terminal||session.practice||!Number.isInteger(index)||!session.choices[index])return;
+  start(session.config,session.choices.slice(0,index),false,{practice:{at:index,original:session}});
+}
+function restartPractice(){
+  const p=session.practice;
+  if(p.lesson)return launchLesson(p.lesson.id);
+  start(session.config,p.original.choices.slice(0,p.at),false,{practice:p});
+}
+function leavePractice(){
+  const original=session.practice.original;
+  if(original)start(original.config,original.choices,original.conceded,original);
+  else {lobby();openPractice();}
+}
+function renderPractice(){
+  const box=$('#practice-status'),p=session.practice;
+  box.hidden=!p;
+  if(!p)return;
+  const lesson=p.lesson;
+  const title=lesson?lesson.title:'Decision replay';
+  const next=p.result==='Complete'&&lesson?nextChallenge(lesson.id,progress().lessons):null;
+  const hint=lesson&&!next?`<details ${box.querySelector('details[open]')?'open':''}><summary>Hint</summary>${lesson.hint}</details>`:'';
+  box.innerHTML=`<strong>${title}${p.result?' · '+p.result:''}</strong>
+    <div>${p.result==='Complete'?'Goal reached. Keep playing or try another challenge.':lesson?.goal||'Explore another line. Your original result is saved.'}</div>
+    ${next?`<button class="action-button" data-lesson="${next.id}">Next · ${next.title} →</button>`:hint}<button class="quiet" data-restart>Restart</button>
+    <button class="quiet" data-leave-practice>${lesson?'Challenges':'Return to result'}</button>`;
+}
+function postgameHTML(){
+  const {moment,advice,suggestion}=review(state);
+  const completed=progress().lessons;
+  const lesson=lessons.find(l=>l.id===suggestion&&!completed.includes(l.id)) ||
+    lessons.find(l=>l.position.config.side===state.side&&!completed.includes(l.id)) ||
+    lessons.find(l=>l.id===suggestion);
+  const score=`Runner ${state.runner.points} · Corp ${state.corp.points}`;
+  const report=`<p><strong>${score}</strong></p>${moment?'<p>'+esc(displayText(moment))+'</p>':''}<p>${advice}</p>`;
+  if(session.practice)return report;
+  const choices=session.checkpoints.length?session.checkpoints:session.choices.flatMap((c,index)=>
+    ['play','install','run','rez','trigger','advance','score','steal'].includes(c.command)?[{index,label:c.command}]:[]);
+  const {question,tactic,pivot,challenge}=clubReview(state,choices);
+  const club=`<section class="practice-club" aria-label="Practice club">
+    <h3>Practice club</h3><small>Scripted reflections from this match</small>
+    <article><strong>Mina · Learner</strong><p>${esc(displayText(question))}</p>
+    ${activePool==='gateway-v1'?`<button class="quiet" data-lesson="${lesson.id}">Try ${lesson.title} →</button>`:''}</article>
+    <article><strong>Jo · Tactician</strong><p>${esc(displayText(tactic))}</p>
+    ${pivot?`<button class="quiet" data-retry="${Number(pivot.index)}">Replay ${pivot.turn?'turn '+Number(pivot.turn):'move '+(Number(pivot.index)+1)} · ${esc(displayText(pivot.label))}</button>`:''}</article>
+    <article><strong>Dev · Rival</strong><p>${esc(challenge)}</p>
+    <button class="secondary" data-swap>Switch sides · same decks</button></article>
+  </section>`;
+  const retries=choices.length?`<details class="retries"><summary>Replay a decision</summary><p>Try a different move without changing your result.</p>
+    ${choices.slice().reverse().map(c=>`<button class="quiet" data-retry="${Number(c.index)}">${c.turn?'Turn '+esc(c.turn):'Move '+(Number(c.index)+1)} · ${esc(displayText(c.label))}</button>`).join('')}</details>`:'';
+  return report+`<p class="strategy-line">${esc(mastery(state[state.side].identity.number))}</p>${retries}
+    <button class="primary" data-rematch>Play again · same decks →</button>
+    ${club}`;
+}
 function changeDecks() {
   lobby();
+  if(state?.terminal && !session.practice)renderCharacterPicker();
   $('#your-deck').focus({preventScroll:true});
   $('#character-picker').scrollIntoView({block:'center'});
 }
-function rematch() {
+function rematch(swap=false) {
   if (!state?.terminal || !session?.config) return;
   closeDialogs();
-  start({...session.config,seed:crypto.randomUUID()});
+  start({...session.config,...(swap?{side:state.side==='runner'?'corp':'runner'}:{}),seed:crypto.randomUUID()});
 }
 function showZone(zone) {
   const [side, type] = zone.split('-');
@@ -1234,11 +1420,11 @@ function renderCharacterPicker() {
     const deckSelect=$(`#${prefix}-deck`),available=bySide[side];
     const deck=decks[side],stats=deckStats(deck);
     const identities=[...new Set(available.map(d=>String(d.identity)))];
-    const deckOption=d=>`<option value="${esc(d.id)}">${esc(DATA[d.identity].title.split(':')[0])} · ${esc(loadoutTitle(d))}${d.local?' · My deck':''}</option>`;
+    const deckOption=d=>`<option value="${esc(d.id)}">${esc(DATA[d.identity].title.split(':')[0])} · ${esc(loadoutTitle(d))}${d.guide?' · Net-deck':d.local?' · My deck':''}</option>`;
     deckSelect.innerHTML=globalThis.NR_VANTAGE_PREVIEW?[['Recommended play decks',available.filter(d=>d.purpose==='play')],['My decks',available.filter(d=>d.local)],['Interaction test pilots · incomplete synergies',available.filter(d=>d.purpose==='interaction')]].filter(([,list])=>list.length).map(([label,list])=>`<optgroup label="${esc(label)}">${list.map(deckOption).join('')}</optgroup>`).join(''):identities.map(id=>`<optgroup label="${esc(DATA[id].title)}">${available.filter(d=>String(d.identity)===id).map(deckOption).join('')}</optgroup>`).join('');
     deckSelect.value=deck.id;
     $(`#${prefix}-deck-count`).textContent=`${available.length} decks · ${identities.length} characters${deck.local?' · Your saved deck is selected':''}`;
-    $(`#${prefix}-character-summary`).innerHTML=`<button class="character-portrait" data-library="${deck.identity}" aria-label="Read ${esc(DATA[deck.identity].title)} identity"><img src="/assets/cards-display/${deck.identity}-300.webp" alt=""></button><div><span class="character-faction">${esc(DATA[deck.identity].title)}</span><h2>${esc(loadoutTitle(deck))}</h2><p>${esc(deck.description)}</p>${deck.purpose?`<p class="deck-purpose">${deck.purpose==='play'?'Recommended for play':'Interaction test pilot · for card testing'}</p>`:''}<p class="deck-metrics">${stats.size} cards · ${stats.influence} / ${DATA[deck.identity].influence_limit} influence</p>${globalThis.NR_VANTAGE_PREVIEW?deckHealth(deck,DATA).map(h=>`<p class="deck-health">${esc(h)}</p>`).join(''):''}<button class="quiet character-ability" data-library="${deck.identity}">Read identity ability →</button></div>`;
+    $(`#${prefix}-character-summary`).innerHTML=`<button class="character-portrait" data-library="${deck.identity}" aria-label="Read ${esc(DATA[deck.identity].title)} identity"><img src="/assets/cards-display/${deck.identity}-300.webp" alt=""></button><div><span class="character-faction">${esc(DATA[deck.identity].title)}</span><h2>${esc(loadoutTitle(deck))}</h2>${deck.profile?'<p class="strategy-line">'+esc(deck.profile)+'</p>':''}${prefix==='your'&&deck.mastery?'<p class="deck-metrics">'+esc(deck.mastery)+'</p>':''}<p>${esc(deck.description)}</p>${deck.purpose?`<p class="deck-purpose">${deck.purpose==='play'?'Recommended for play':'Interaction test pilot · for card testing'}</p>`:''}<p class="deck-metrics">${stats.size} cards · ${stats.influence} / ${DATA[deck.identity].influence_limit} influence</p>${globalThis.NR_VANTAGE_PREVIEW?deckHealth(deck,DATA).map(h=>`<p class="deck-health">${esc(h)}</p>`).join(''):''}<button class="quiet character-ability" data-library="${deck.identity}">Read identity ability →</button>${deck.guide?`<button class="quiet character-ability" data-open-plan="${deck.id}">How to play →</button>`:''}</div>`;
   }
   try{localStorage.setItem('netrunner-lobby-decks-'+(globalThis.NR_VANTAGE_PREVIEW?'vantage-preview-v1':globalThis.NR_CORE_PREVIEW?'core-v1':'gateway-v1'),JSON.stringify(selectedDeckIds));}catch{}
   const guideParams=new URLSearchParams({pool:activePool,side:role,runner:selectedDeckIds.runner,corp:selectedDeckIds.corp});
@@ -1260,16 +1446,17 @@ function viewDecks() {
   $('#deck-dialog>p').hidden = false;
   $('#deck-content').innerHTML = '<div class="deck-columns">'+Object.values(decks).map(d=>{
     const stats=deckStats(d);
-    return `<section><h3 class="deck-title">${esc(d.name)}</h3><p class="phase-hint">${stats.size} cards · ${stats.influence} / ${DATA[d.identity].influence_limit} influence${stats.points ? ` · ${stats.points} agenda points` : ''}</p><div class="deck-list">${[[d.identity,1],...d.cards].map(([n,count])=>`<button class="deck-row" data-library="${n}"><img src="/assets/cards-display/${n}-300.webp" alt=""><strong>${esc(DATA[n].title)}</strong><small>${DATA[n].type_code}</small><b>×${count}</b></button>`).join('')}</div></section>`;
+    return `<section><h3 class="deck-title">${esc(d.name)}</h3><p class="phase-hint">${stats.size} cards · ${stats.influence} / ${DATA[d.identity].influence_limit} influence${stats.points ? ` · ${stats.points} agenda points` : ''}</p>${deckBuilder.matchupGuide?.(d)||''}<div class="deck-list">${[[d.identity,1],...d.cards].map(([n,count])=>`<button class="deck-row" data-library="${n}"><img src="/assets/cards-display/${n}-300.webp" alt=""><strong>${esc(DATA[n].title)}</strong><small>${DATA[n].type_code}</small><b>×${count}</b></button>`).join('')}</div></section>`;
   }).join('')+'</div>';
   $('#deck-dialog').showModal();
+
 }
 document.addEventListener("click", (e) => {
   const el = e.target.closest("button,[data-zone]");
   if (!el) return;
   if (e.detail > 1 && el.closest('#decisions, #run-footer, .inspect-actions')) { e.preventDefault(); return; }
-  if(el.hasAttribute('data-click-break-all')){
-    if(busy)return;const batch=clickBreakBatch(state);if(!batch)return;
+  if(el.hasAttribute('data-click-break-all')||el.hasAttribute('data-click-break-stops')){
+    if(busy)return;const batch=clickBreakBatch(state,el.hasAttribute('data-click-break-stops'));if(!batch)return;
     activePlan={...batch,kind:'click-break',before:state,spent:0,totalSpent:0,paused:false};
     const step=currentPlanModel();if(step?.next)choose(step.next.command,step.next.index);return;
   }
@@ -1307,7 +1494,7 @@ document.addEventListener("click", (e) => {
     if (!replayRecovery || !session) return;
     const {config,choices}=session, prefix=choices.slice(0,replayRecovery.choices);
     $('#export-button').onclick();
-    start(config,prefix);
+    start(config,prefix,false,{practice:session.practice,imported:session.imported});
     return;
   }
   if(el.hasAttribute('data-rez-review-continue')){opponentPaused=false;nextOpponentBeat();return;}
@@ -1319,7 +1506,7 @@ document.addEventListener("click", (e) => {
   if (el.hasAttribute('data-opponent-pause')) {
     opponentPaused = !opponentPaused;
     clearTimeout(opponentTimer); opponentTimer = null;
-    if (!opponentPaused) opponentTimer = setTimeout(nextOpponentBeat, OPPONENT_PACE);
+    if (!opponentPaused) scheduleOpponentBeat();
     renderPlayback(); return;
   }
   if (el.hasAttribute('data-opponent-next')) { nextOpponentBeat(); return; }
@@ -1356,6 +1543,12 @@ document.addEventListener("click", (e) => {
   if (el.hasAttribute("data-open-log")) { $("#log-button").click(); return; }
   if (el.matches("[data-close]")) {
     el.closest("dialog").close();
+    return;
+  }
+  if (el.dataset.openPlan) {
+    viewDecks();
+    const guide=document.querySelector('#deck-content [data-guide-id="'+el.dataset.openPlan+'"]')?.closest('.net-guide');
+    if(guide){guide.open=true;guide.querySelector('summary').focus();}
     return;
   }
   if (el.dataset.library) {
@@ -1414,6 +1607,18 @@ document.addEventListener("click", (e) => {
     changeDecks();
     return;
   }
+  if(el.hasAttribute('data-all-archives')){
+    if(!busy&&state.assistance?.kind==='archive-sequence'&&!holdPriority&&streamlineTiming){
+      session.bulkArchives=true;
+      choose('access',state.assistance.index);
+    }
+    return;
+  }
+  if(el.hasAttribute('data-swap')){rematch(true);return;}
+  if(el.dataset.lesson){launchLesson(el.dataset.lesson);return;}
+  if(el.hasAttribute('data-retry')){retryDecision(Number(el.dataset.retry));return;}
+  if(el.hasAttribute('data-restart')){restartPractice();return;}
+  if(el.hasAttribute('data-leave-practice')){leavePractice();return;}
   if (el.hasAttribute("data-rematch")) {
     rematch();
     return;
@@ -1474,7 +1679,10 @@ document.addEventListener("click", (e) => {
     } else {
       const option = group.options[Number(el.dataset.option)];
       if (option.multi) toggleMulti(group, option);
-      else choose(group.command, option.index);
+      else {
+        if(!busy&&el.hasAttribute('data-single-virus'))pendingVirusBreak=virusBreakQuote(state,option);
+        choose(group.command, option.index);
+      }
     }
     return;
   }
@@ -1539,6 +1747,16 @@ document.addEventListener(
   },
   true,
 );
+function faceDeck(deck){
+  // Set up the matchup for review. Only Jack in replaces a saved game.
+  selectedDeckIds[deck.side]=deck.id;
+  const side=deck.side==='runner'?'corp':'runner';
+  document.querySelector('[data-side="'+side+'"]').click();
+  $('#your-deck').focus({preventScroll:true});
+  $('#character-picker').scrollIntoView({block:'center'});
+  toast('AI playing '+loadoutTitle(deck)+'. Choose your deck, then Jack in.');
+}
+$('#face-deck').onclick=()=>faceDeck(resolveDecks(selectedDeckIds)[role]);
 document.querySelectorAll("[data-side]").forEach((btn) =>
   btn.addEventListener("click", () => {
     role = btn.dataset.side;
@@ -1550,9 +1768,13 @@ document.querySelectorAll("[data-side]").forEach((btn) =>
 );
 $("#start-button").onclick = () => {
   const decks=resolveDecks(selectedDeckIds),custom=Object.values(decks).some(d=>d.document);
-    start({side:role,aiPolicy:'pressure-v1',seed:crypto.randomUUID(),...(custom?{deckDocuments:Object.fromEntries(Object.entries(decks).map(([side,d])=>[side,deckBuilder.document(d)]))}:{deckIds:{...selectedDeckIds}}),...(globalThis.NR_VANTAGE_PREVIEW?{rulesVersion:globalThis.NRVantagePreview.rulesVersion,cardPool:globalThis.NRVantagePreview.cardPool}:globalThis.NR_CORE_PREVIEW?{rulesVersion:globalThis.NRCoreDecks.rulesVersion,cardPool:globalThis.NRCoreDecks.cardPool}:{rulesVersion:'26.03-local-2'})});
+    start({side:role,iceInstallVersion:1,aiPolicy:activePool==='gateway-v1'?'pressure-v2':'pressure-v1',seed:crypto.randomUUID(),...(custom?{deckDocuments:Object.fromEntries(Object.entries(decks).map(([side,d])=>[side,deckBuilder.document(d)]))}:{deckIds:{...selectedDeckIds}}),...(globalThis.NR_VANTAGE_PREVIEW?{rulesVersion:globalThis.NRVantagePreview.rulesVersion,cardPool:globalThis.NRVantagePreview.cardPool}:globalThis.NR_CORE_PREVIEW?{rulesVersion:globalThis.NRCoreDecks.rulesVersion,cardPool:globalThis.NRCoreDecks.cardPool}:{rulesVersion:'26.03-local-2'})});
 };
 $('#build-deck-button').onclick=()=>deckBuilder.open();
+$('#practice-button').hidden=activePool!=='gateway-v1';
+$('#practice-button').onclick=openPractice;
+$('#net-deck-button').hidden=activePool!=='gateway-v1';
+$('#net-deck-button').onclick=()=>deckBuilder.openGuides(role);
 $('#tune-your-deck').onclick = () => deckBuilder.tune(selectedDeckIds[role]);
 $('#your-deck').onchange = e => {selectedDeckIds[role]=e.target.value;renderCharacterPicker();};
 $('#tune-opponent-deck').onclick = () => deckBuilder.tune(selectedDeckIds[role==='runner'?'corp':'runner']);
@@ -1563,7 +1785,9 @@ renderCharacterPicker();
 $("#resume-button").onclick = () => {
   try {
     const s = validateReplay(readSave());
-    start(s.config, s.choices, s.conceded);
+    const saved=readSave();
+    if(saved.imported||saved.checkpoints)start(s.config,s.choices,s.conceded,{imported:saved.imported,checkpoints:Array.isArray(saved.checkpoints)?saved.checkpoints:[]});
+    else start(s.config,s.choices,s.conceded);
   } catch (e) {
     toast(e.message);
   }
@@ -1572,7 +1796,7 @@ $("#deck-button").onclick = viewDecks;
 $('#matchup-decks-button').onclick = viewDecks;
 $("#menu-button").onclick = () => {
   $("#new-button").hidden = $("#game").hidden;
-  $("#undo-button").disabled = !session?.choices.length;
+  $("#undo-button").disabled = !(session?.choices.length>(session?.practice?.at||0));
   $("#concede-button").disabled = $("#game").hidden || busy || !state || !!state.terminal;
   $("#export-button").disabled = !session;
   $("#menu-dialog").showModal();
@@ -1599,11 +1823,13 @@ $("#log-button").onclick = () => {
 };
 $("#new-button").onclick = changeDecks;
 $("#undo-button").onclick = () => {
-  if (!session?.choices.length) return;
+  if (!session?.choices.length||session.choices.length<=session.practice?.at) return;
   const replay = session.choices.slice(0, -1),
     config = session.config;
   closeDialogs();
-  start(config, replay);
+  const practice=session.practice?.lesson?{...session.practice,result:null}:session.practice;
+  start(config,replay,false,{practice,imported:session.imported,
+    checkpoints:session.checkpoints.filter(c=>c.index<replay.length)});
 };
 $("#concede-button").onclick = () => {
   if (busy || !state || state.terminal) return;
@@ -1639,7 +1865,7 @@ $("#paste-replay-import").onclick = () => {
     if (text.length > 2000000) throw Error("Replay is too large.");
     const replay = validateReplay(JSON.parse(text));
     closeDialogs();
-    start(replay.config, replay.choices, replay.conceded);
+    start(replay.config,replay.choices,replay.conceded,{imported:true});
   } catch (error) {
     $("#replay-error").textContent = error.message;
     $("#replay-error").hidden = false;
@@ -1653,7 +1879,7 @@ $("#import-input").onchange = async (e) => {
     if (file.size > 2000000) throw Error("Replay file is too large.");
     const s = validateReplay(JSON.parse(await file.text()));
     closeDialogs();
-    start(s.config, s.choices, s.conceded);
+    start(s.config,s.choices,s.conceded,{imported:true});
   } catch (err) {
     toast(err.message);
   } finally {
@@ -1705,7 +1931,18 @@ function fitHand() {
 }
 new ResizeObserver(fitHand).observe($("#hand"));
 
+function fitRig(){
+  const rig=$('#rig');
+  const count=rig.querySelectorAll('.rig-cards .card').length;
+  const zones=rig.querySelectorAll('.rig-zone:not(.empty-zone)').length;
+  if(!count||!rig.clientWidth){rig.classList.remove('compact');return;}
+  const width=Math.floor((rig.clientWidth-14*zones)/count)-5;
+  rig.classList.toggle('compact',width<102);
+  rig.style.setProperty('--rig-width',Math.max(68,width)+'px');
+}
+new ResizeObserver(fitRig).observe($('#rig'));
 function updateScrollCues() {
+  fitRig();
   document.querySelectorAll("[data-scroll-mat]").forEach((button) => {
     const mat = $("." + button.dataset.scrollMat + "-mat");
     button.hidden = mat.scrollHeight <= mat.clientHeight + 3;
@@ -1726,9 +1963,9 @@ if (new URLSearchParams(location.search).get("reference") === "example") {
 
 $('#skip-boost-windows').checked=skipBoostWindows;
 $('#skip-boost-windows').addEventListener('change',e=>{skipBoostWindows=e.target.checked;skipPreferenceVersion=state?.version;try{localStorage.setItem('netrunner-skip-boost-windows',String(skipBoostWindows))}catch{}toast(skipBoostWindows?'Future boost-only windows will be passed.':'Boost-only windows will stop for your input.');});
-$('#hold-priority').addEventListener('change',e=>{holdPriority=e.target.checked;skipPreferenceVersion=state?.version;toast(holdPriority?'Holding priority at every paid-ability window.':'Routine timing resumes after this decision.');});
+$('#hold-priority').addEventListener('change',e=>{holdPriority=e.target.checked;skipPreferenceVersion=state?.version;renderDecisions();toast(holdPriority?'Holding priority at every paid-ability window.':'Routine timing resumes after this decision.');});
 $('#streamline-timing').checked=streamlineTiming;
-$('#streamline-timing').addEventListener('change',e=>{streamlineTiming=e.target.checked;skipPreferenceVersion=state?.version;try{localStorage.setItem('netrunner-streamline-timing',String(streamlineTiming))}catch{}});
+$('#streamline-timing').addEventListener('change',e=>{streamlineTiming=e.target.checked;skipPreferenceVersion=state?.version;if(state&&!$('#game').hidden)renderDecisions();try{localStorage.setItem('netrunner-streamline-timing',String(streamlineTiming))}catch{}});
 $('#teaching-pauses').checked=teachingPauses;
 $('#teaching-pauses').addEventListener('change',e=>{teachingPauses=e.target.checked;try{localStorage.setItem('netrunner-teaching-pauses',String(teachingPauses))}catch{}});
 

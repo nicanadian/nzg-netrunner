@@ -20,7 +20,7 @@ const coreScripts=['../vendor/chiriboga-elevation/sets/elevation.js','core-decks
 if(self.NR_VANTAGE_WORKER){
   importScripts('vantage-catalog.js','vantage-profile.js','deck-document.js',...coreScripts,'vantage-rules.js','vantage-complete.js','vantage-policy.js');
 }
-importScripts('pressure-policy.js','adapter.js');
+importScripts('pressure-policy.js','adapter.js','run-position.js','query-optimizations.js');
 let busy = false;
 async function advanceToDecision(observe = null) {
   let state = await NR.advance(300, observe);

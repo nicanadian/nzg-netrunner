@@ -30,14 +30,17 @@
     return boot.apply(this, arguments);
   };
   const allCards = AllCards;
-  AllCards = function (player) {
-    if (!frame) return allCards.apply(this, arguments);
+  function frameCards(player) {
     if (!frame.allCards.has(player)) {
       counts.allCardMisses++;
       frame.allCards.set(player, allCards.apply(this, arguments));
     } else counts.allCardHits++;
+    return frame.allCards.get(player);
+  }
+  AllCards = function (player) {
+    if (!frame) return allCards.apply(this, arguments);
     // Native callers receive fresh arrays and may sort/filter/mutate them.
-    return frame.allCards.get(player).slice();
+    return frameCards(player).slice();
   };
   const installed = CheckInstalled;
   CheckInstalled = function (card) {
@@ -80,6 +83,12 @@
     };
   }
   globalThis.NRSimulationSearch = {
+    // Internal read-only traversal; no cached list escapes to callers.
+    visitCards(player,visit) {
+      if(!frame)return false;
+      const cards=frameCards(player);for(let i=0;i<cards.length;i++)visit(cards[i]);
+      return true;
+    },
     // Also used by adversarial fixtures to check expiry and mutation handling.
     withFrame,
     stats: () => ({...counts, cacheEnabled:cacheEnabled(), continuousEnabled:enabled && settings.continuous}),

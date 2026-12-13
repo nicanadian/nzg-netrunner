@@ -53,6 +53,7 @@
             <div id="corp-other" class="other-cards"></div>
           </section>
           <div class="run-divider" id="run-divider"></div>
+          <div id="match-event" role="status" aria-live="polite" hidden></div>
           <section class="mat runner-mat" aria-label="Runner play area">
             <div id="runner-status" class="player-status"></div>
             <div class="runner-field">
@@ -95,6 +96,7 @@
             <label class="priority-control"><input id="hold-priority" type="checkbox"> Hold priority <small>Stop for all legal paid abilities</small></label>
             <p id="effect-source" class="effect-source" hidden></p>
             <p id="phase-hint" class="phase-hint"></p>
+            <div id="practice-status" aria-live="polite" hidden></div>
             <div id="decisions" aria-label="Available actions"></div>
             <section id="action-receipt" class="action-receipt" role="status" aria-live="polite" hidden></section><details id="decision-extras" class="decision-extras" open>
               <summary>Activity &amp; last action</summary>
@@ -119,7 +121,7 @@
           A corporation with something to hide.<br />A runner with nothing to
           lose. Your move.
         </p>
-        <div class="pool-picker"><label for="card-pool">Card sets</label><select id="card-pool" aria-describedby="pool-help"><option value="gateway-v1">System Gateway · 15 ready-made decks</option><option value="core-v1">Gateway + Elevation · 21 decks · experimental</option><option value="vantage-preview-v1">Gateway + Elevation + Vantage Point · early preview</option></select><p id="pool-help">Choose the card sets for both decks, then pick your matchup below.</p></div>
+        <div class="pool-picker"><label for="card-pool">Card sets</label><select id="card-pool" aria-describedby="pool-help"><option value="gateway-v1">System Gateway · 15 ready-made decks + 10 net-decks</option><option value="core-v1">Gateway + Elevation · 21 decks · experimental</option><option value="vantage-preview-v1">Gateway + Elevation + Vantage Point · early preview</option></select><p id="pool-help">Choose the card sets for both decks, then pick your matchup below.</p></div>
         <div class="role-picker" role="group" aria-label="Choose your side">
           <button class="role active" data-side="runner" aria-pressed="true">
             <span>RUNNER</span><strong>Break the system.</strong
@@ -146,7 +148,7 @@
             Jack in <span>→</span></button
           ><button id="resume-button" class="secondary" hidden>
             Resume saved game</button
-          ><button id="deck-button" class="quiet">View decks</button><button id="build-deck-button" class="secondary">My decks &amp; imports</button>
+          ><button id="face-deck" class="secondary">Play against my deck</button><button id="practice-button" class="secondary" hidden>Guided challenges</button><button id="deck-button" class="quiet">View decks</button><button id="net-deck-button" class="secondary" hidden>Browse net-decks</button><button id="build-deck-button" class="secondary">My decks &amp; imports</button>
         </div>
         <p class="lobby-reference"><a id="pairing-guide-link" href="/app/pairing-guide.html" target="_blank" rel="noopener" aria-label="Pairing and learning guide (opens in a new tab)">Pairing &amp; learning guide ↗</a></p>
         <p id="resume-context" class="saved-context" hidden></p>
@@ -171,6 +173,12 @@
       </div>
     </section>
     <div id="hover-preview" class="hover-preview" hidden></div>
+    <dialog class="panel-dialog" id="practice-dialog" aria-labelledby="practice-title">
+      <form method="dialog"><button class="quiet">Close</button></form>
+      <h2 id="practice-title">Guided challenges</h2>
+      <p>Try a short position against the AI. Your saved match stays intact.</p>
+      <div id="lesson-list"></div>
+    </dialog>
     <dialog aria-label="Card details" id="inspect-dialog" class="inspect-dialog">
       <button class="close" data-close aria-label="Close card preview">
         ×
@@ -178,7 +186,7 @@
       <div id="inspect-content"></div>
     </dialog>
     <dialog id="rez-warning-dialog" class="panel-dialog" aria-labelledby="rez-warning-title" aria-describedby="rez-warning-detail rez-warning-availability">
-      <section class="ice-rez-warning"><strong>WARNING · INACTIVE ICE DOES NOT STOP A RUN</strong><h2 id="rez-warning-title"></h2><p id="rez-warning-detail"></p><p id="rez-warning-availability"></p></section>
+      <section class="ice-rez-warning"><strong id="rez-warning-kicker">REVIEW DEFENSES</strong><h2 id="rez-warning-title"></h2><p id="rez-warning-detail"></p><p id="rez-warning-availability"></p></section>
       <div class="rez-warning-actions"><button id="rez-warning-back" class="action-button" data-close autofocus>Go back · review defenses</button><button id="rez-warning-rez" class="action-button primary-action"></button><button id="rez-warning-confirm" class="action-button run-pass-risk"></button></div>
     </dialog>
     <dialog aria-label="Finish installation" id="install-dialog" class="panel-dialog">
@@ -190,6 +198,14 @@
       ><span class="eyebrow">LOCAL TABLE</span>
       <h2>Take a breather.</h2>
       <p>Your game is saved on this browser after each decision.</p>
+      <label class="interaction-preference">Opponent playback
+        <select id="playback-speed">
+          <option value="normal">Standard</option>
+          <option value="quick">Quick</option>
+          <option value="decisions">Decisions only</option>
+        </select>
+        <small>Decisions only skips routine playback. Required reviews and teaching pauses still stop play. You can replay actions from Activity.</small>
+      </label>
       <label class="interaction-preference"><input id="skip-boost-windows" type="checkbox"> Skip pointless boost-only windows<small>Pass windows whose only alternative is an expiring boost outside an encounter. Hold priority restores every paid-ability window.</small></label>
       <label class="interaction-preference"><input id="streamline-timing" type="checkbox"> Streamline timing and forced effects<small>Pass routine optional-ability windows, resolve effects without a choice, and reveal a sole access card. Defensive rez and decisions still stop play. Card abilities remain available by reading the card or choosing Other paid abilities.</small></label>
       <label class="interaction-preference"><input id="teaching-pauses" type="checkbox"> Pause before unbroken subroutines<small>Stop the playback to review encounters when no legal response remains.</small></label><div class="menu-actions">

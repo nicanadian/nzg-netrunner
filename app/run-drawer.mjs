@@ -1,5 +1,5 @@
 import {iceRezWarning} from './rez-warning.mjs';
-import {displayText} from './presentation.mjs';
+import {displayText,accessLabel} from './presentation.mjs';
 
 // Presentation only: retain the engine's command and option indices. Never
 // manufacture a pass/jack-out choice or inspect information outside the DTO.
@@ -26,12 +26,12 @@ export function runDrawerModel(state, busy = false) {
         : 'Allow responses. The run advances when both players pass.';
     } else if (phase.identifier === 'Run 4.3') {label='Continue the run';detail=run.iceOutcome==='removed'?'The approached ice left its position. Continue inward, or jack out.':run.iceOutcome==='passed-unrezzed'?'The Corp left this ice inactive. No encounter or subroutines resolved.':'Move to the next run window, or jack out to end the run.';}
     const warning=iceRezWarning(state);
-    if(c.command==='n' && warning){label=warning.label;detail='Review the warning before allowing the Runner past this inactive ice.';}
+    if(c.command==='n' && warning){label=warning.label;detail=warning.upgrade?warning.availability:warning.rez?'Review the warning before allowing the Runner past this inactive ice.':warning.availability;}
     return {command:c.command,index:c.options[0].index,label,detail,cost:c.cost};
   });
   const cancels = commands.filter(c => c.cancel).map(c => ({command:c.command,label:'Cancel selection'}));
   return {server:displayText(run.server),stage,card,remaining,
-    contextLabel:state.access ? 'Accessed card' : state.viewed ? 'Revealed card' : 'Current ice',
+    contextLabel:state.access ? accessLabel(state) : state.viewed ? 'Revealed card' : 'Current ice',
     cardLabel:card ? card.hidden ? 'Unrevealed card' : card.title : 'Approaching the server',
     controls,cancels,
     waiting:busy ? 'Watching recorded actions · your next decision will appear here.'
